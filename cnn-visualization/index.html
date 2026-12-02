@@ -73,18 +73,21 @@
      takes the full width in its place — no scrolling down to watch. */
   body.running .layout{grid-template-columns:1fr}
   body.running .layout>.card{display:none}
-  /* First page: only the drawing pad and Run. The whole animation
-     stage (overview, stage, view controls, explanations, verdict)
-     stays hidden until Run is pressed and running mode takes over;
-     inside the draw card the Lock / Clear row, the sample digits and
-     the lock status line are hidden too, leaving just the canvas
-     and the Run button. */
+  /* First page: only the drawing pad, Clear and Run. The whole
+     animation stage (overview, stage, view controls, explanations,
+     verdict) stays hidden until Run is pressed and running mode
+     takes over; inside the draw card the Lock button, the sample
+     digits and the lock status line stay hidden too, leaving just
+     the canvas, Clear (so a mistake can be wiped and redrawn) and
+     the Run button. */
   body:not(.running) .stageCard{display:none}
   body:not(.running) .layout{grid-template-columns:1fr;justify-items:center}
   body:not(.running) .layout>.card{width:100%;max-width:460px}
   body:not(.running) .lockStatus,
-  body:not(.running) .card .row,
   body:not(.running) .samples{display:none}
+  body:not(.running) #lockBtn{display:none}
+  body:not(.running) .card .row{display:flex;margin-top:12px}
+  body:not(.running) #clearBtn{flex:1 1 auto;width:100%;min-height:44px}
   .warn:empty{display:none}
   .runBar{display:none;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2)}
   body.running .runBar{display:flex}
