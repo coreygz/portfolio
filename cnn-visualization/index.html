@@ -1219,6 +1219,13 @@ function render(step){
     //    prog 0–0.5 is input -> hidden, prog 0.5–1 is hidden -> output.
     //    No Bezier, no easing curve bending the path, no trail drawn
     //    behind the dot — just the dot itself on the straight wire.
+    //  - Every dot is SENT OUT from the strip: only journeys that
+    //    launch at or after FLOW_START (when the flow opens) exist on
+    //    screen, each first seen at prog 0 on the left edge. A journey
+    //    whose phase would place it mid-route when the flow opens is
+    //    skipped whole, so the field never opens with dots already
+    //    sitting in the middle — it fills from the strip outward as
+    //    staggered launches get under way.
     //  - The stream DRAINS instead of being cut: no dot STARTS a new
     //    journey once the cycle passes FLOW_CUT (5.9s), but a dot
     //    already in flight always finishes its whole journey. The
@@ -1227,6 +1234,7 @@ function render(step){
     //    after that does `decided` (~8.9s) light the winner. There is
     //    deliberately NO global fade-out — dots never vanish together.
     var FLOW_CUT = 5.9; // seconds into the step cycle: last moment a new journey may start
+    var FLOW_START = 0.64; // seconds into the cycle when the flow opens (revealP passes 0.07): a journey that began before this moment is never sent out
     if (revealP > 0.07 && !decided){
       var flowAmp = clamp01((revealP - 0.07) / 0.09); // fade IN only — the ending is the drain, not a fade
       var shareF = [], totF = 0;
@@ -1284,13 +1292,21 @@ function render(step){
           jst = null;
         }
         if (!jst){
-          jst = Snd.nnJour[tv] = { k: jIdx, cyc: cycIdx, startCyc: startCyc, dst: dstI, launched: startCyc < FLOW_CUT, landed: false, drawn: false };
+          jst = Snd.nnJour[tv] = { k: jIdx, cyc: cycIdx, startCyc: startCyc, dst: dstI, launched: startCyc >= FLOW_START && startCyc < FLOW_CUT, landed: false, drawn: false };
         }
         if (jst.launched && !jst.landed && cycT >= jst.startCyc + 1 / spdF){
           jst.landed = true;
           if (jst.drawn) sndNNArrival(jst.dst);
         }
         if (startCyc >= FLOW_CUT) continue;
+        // SENT OUT FROM THE START: a journey that began before the flow
+        // opened this cycle is never drawn at all. Without this, each
+        // dot's random phase would leave it stranded mid-route the
+        // moment the flow appears — dots already sitting in the middle
+        // instead of travelling out from the strip. With it, every dot
+        // on screen launched at prog 0 on the left, in this cycle, and
+        // the field fills from the strip outward.
+        if (startCyc < FLOW_START) continue;
         // only the first/last few percent fade, so dots do not pop at the endpoints — the rest of the trip is full strength
         var envF = Math.min(clamp01(prog / 0.05), clamp01((1 - prog) / 0.05));
         var baseA = flowAmp * (0.30 + 0.70 * strF) * envF;
