@@ -4,6 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
+<meta name="author" content="Corey Zhang" />
 <link rel="icon" href="data:," />
 <title>CNN Visualizer: Watch a Network Read Your Digit</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -23,6 +24,8 @@
   body{margin:0;background:var(--bg);color:var(--ink);font-family:"IBM Plex Sans",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
   .wrap{max-width:1180px;margin:0 auto;padding:20px 16px 48px}
   h1{font-size:clamp(26px,4.5vw,40px);line-height:1.08;margin:6px 0 8px;letter-spacing:-.02em;font-weight:700}
+  .byline{color:var(--muted);font-size:14px;line-height:1.5;margin:0 0 18px}
+  .byline strong{color:var(--ink);font-weight:600}
   .lede{color:var(--muted);font-size:16px;line-height:1.55;max-width:720px;margin:0 0 18px}
   .mono{font-family:"IBM Plex Mono",monospace}
   /* pipeline strip */
@@ -154,6 +157,7 @@
 <body>
 <div class="wrap">
   <h1>How a CNN reads a handwritten digit</h1>
+  <p class="byline">Created by <strong>Corey Zhang</strong></p>
 
   <div class="layout">
     <div class="card">
