@@ -22,7 +22,7 @@ Begin here for theory notes, tutorials and lecture materials:
 **Description:** I built a small interactive tool: draw a digit and watch it move through convolution, pooling, and a real trained MNIST model, layer by layer.
 **Tools and Techniques:** JavaScript, ONNX mnist-12 model
 
-* [Try it live](/cnn-visualization/)
+* [Try it live](/portfolio/cnn-visualization/)
 
 <br><br>
 
