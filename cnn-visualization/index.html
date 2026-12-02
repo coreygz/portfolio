@@ -1,0 +1,1539 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>CNN Visualizer: Watch a Network Read Your Digit</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  button,[role="button"],select,summary,input:not([type="checkbox"],[type="radio"]){min-height:2rem}
+  *{box-sizing:border-box}
+  :root{
+    --bg:#f2f1ec; --panel:#ffffff; --panel2:#e9e7df; --ink:#16181d; --muted:#5c6068;
+    --line:#d8d5cb; --accent:#0e7a6d; --accent-ink:#ffffff; --amber:#d97706;
+    --hot:#e4572e; --map-bg:#101318; --chip:#e9e7df;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#0b0e13; --panel:#141922; --panel2:#1b212d; --ink:#eceef2; --muted:#9aa3b2;
+      --line:#262e3d; --accent:#2dd4bf; --accent-ink:#06231f; --amber:#f5a524; --hot:#ff6b4a; --map-bg:#05070a; --chip:#1b212d; }
+  }
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:"IBM Plex Sans",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1180px;margin:0 auto;padding:20px 16px 48px}
+  h1{font-size:clamp(26px,4.5vw,40px);line-height:1.08;margin:6px 0 8px;letter-spacing:-.02em;font-weight:700}
+  .lede{color:var(--muted);font-size:16px;line-height:1.55;max-width:720px;margin:0 0 18px}
+  .mono{font-family:"IBM Plex Mono",monospace}
+  /* pipeline strip */
+  .pipe{display:flex;flex-wrap:wrap;gap:6px;align-items:stretch;margin:0 0 14px}
+  .pipe button{flex:1 1 118px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:10px;padding:8px 8px 7px;cursor:pointer;text-align:left;min-height:52px}
+  .pipe button .t{display:block;font-weight:600;font-size:13.5px}
+  .pipe button .s{display:block;color:var(--muted);font-size:11.5px;font-family:"IBM Plex Mono",monospace;margin-top:2px}
+  .pipe button.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+  .pipe button.on .t{color:var(--accent)}
+  .pipe .arr{align-self:center;color:var(--muted);font-size:14px}
+  .layout{display:grid;grid-template-columns:320px 1fr;gap:14px;align-items:start}
+  @media(max-width:860px){.layout{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+  .card h2{font-size:15px;margin:0 0 4px;font-weight:700}
+  .card .sub{color:var(--muted);font-size:13px;line-height:1.5;margin:0 0 12px}
+  #draw{width:100%;aspect-ratio:1;background:#0a0c10;border-radius:10px;touch-action:none;cursor:crosshair;display:block}
+  #draw.locked{cursor:default;outline:2px solid var(--accent);outline-offset:-2px}
+  .drawWrap{position:relative}
+  .lockBadge{position:absolute;top:10px;right:10px;background:var(--accent);color:var(--accent-ink);font-size:12.5px;font-weight:700;border-radius:999px;padding:5px 11px;display:none;pointer-events:none}
+  .lockBadge.show{display:block}
+  .lockStatus{font-size:13px;color:var(--muted);margin-top:9px;line-height:1.45}
+  .lockStatus b{color:var(--ink)}
+  .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  .btn{border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:9px;padding:9px 14px;font-size:14px;font-weight:600;cursor:pointer;min-height:40px}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+  .btn:active{transform:translateY(1px)}
+  .samples{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+  .samples span{width:100%;font-size:12.5px;color:var(--muted)}
+  .samples button{width:40px;height:40px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-family:"IBM Plex Mono",monospace;font-size:16px;cursor:pointer}
+  .samples button:hover{border-color:var(--accent);color:var(--accent)}
+  /* controls */
+  .controls{display:flex;flex-wrap:wrap;gap:14px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 16px;margin-bottom:14px}
+  .controls .grp{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .controls label{font-size:13px;font-weight:600}
+  input[type=range]{width:170px;accent-color:var(--accent);min-height:36px}
+  .seg{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+  .seg button{border:0;background:var(--panel);color:var(--ink);padding:8px 13px;font-size:13.5px;font-weight:600;cursor:pointer;min-height:38px}
+  .seg button.on{background:var(--accent);color:var(--accent-ink)}
+  #speedVal{font-family:"IBM Plex Mono",monospace;font-size:13px;min-width:44px}
+  .progress{font-family:"IBM Plex Mono",monospace;font-size:12.5px;color:var(--muted)}
+  /* stage */
+  .stageCard{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+  /* Running mode: once the network is running the drawing pad is done
+     with, so it leaves the layout entirely and the animation stage
+     takes the full width in its place — no scrolling down to watch. */
+  body.running .layout{grid-template-columns:1fr}
+  body.running .layout>.card{display:none}
+  .runBar{display:none;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2)}
+  body.running .runBar{display:flex}
+  .runBar .rb-hint{font-size:13px;color:var(--muted);line-height:1.45}
+  #stage{width:100%;height:auto;background:var(--map-bg);border-radius:10px;display:block}
+  #overview{width:100%;height:auto;background:var(--map-bg);border-radius:10px;display:block;margin-bottom:10px}
+  .stageHead{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+  .stageHead h2{margin:0;font-size:19px}
+  .stageHead .size{font-family:"IBM Plex Mono",monospace;font-size:13px;color:var(--accent);font-weight:600}
+  .explain{margin-top:14px;border-top:1px solid var(--line);padding-top:14px}
+  .explain h3{margin:0 0 6px;font-size:15px}
+  .explain p{margin:0 0 10px;color:var(--muted);font-size:14.5px;line-height:1.65;max-width:760px}
+  .explain p b,.explain li b{color:var(--ink)}
+  .explain ul{margin:0 0 10px;padding-left:19px;color:var(--muted);font-size:14.5px;line-height:1.65}
+  .kernels{display:flex;flex-wrap:wrap;gap:12px;margin:10px 0 4px}
+  .kernel{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px}
+  .kernel .kn{font-size:12.5px;font-weight:700;margin-bottom:7px}
+  .kernel .kd{font-size:12px;color:var(--muted);margin-top:7px;max-width:190px;line-height:1.45}
+  .kgrid{display:grid;grid-template-columns:repeat(3,34px);gap:3px}
+  .kgrid div{height:30px;display:flex;align-items:center;justify-content:center;font-family:"IBM Plex Mono",monospace;font-size:12.5px;border-radius:5px;background:var(--panel);border:1px solid var(--line)}
+  .kgrid div.pos{background:#0e7a6d;color:#fff;border-color:#0e7a6d}
+  .kgrid div.neg{background:#e4572e;color:#fff;border-color:#e4572e}
+  @media (prefers-color-scheme: dark){ .kgrid div.pos{background:#14532d} .kgrid div.neg{background:#7c2d12} }
+  .formula{font-family:"IBM Plex Mono",monospace;font-size:13px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 12px;display:inline-block;margin:2px 0 10px}
+  #stage{touch-action:none;cursor:grab}
+  #stage:active{cursor:grabbing}
+  .viewbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+  .viewbar .vb-hint{font-size:13px;color:var(--muted);line-height:1.45;flex:1 1 260px}
+  .viewbar .vb-hint b{color:var(--ink)}
+  .viewbar .grp{display:flex;align-items:center;gap:8px}
+  .viewbar label{font-size:13px;font-weight:600}
+  .viewbar input[type=range]{width:120px}
+  .viewbar .btn.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+  .verdict{display:none;margin-top:14px;border-radius:12px;padding:16px;background:var(--panel2);border:1px solid var(--line);align-items:center;gap:16px;flex-wrap:wrap}
+  .verdict.show{display:flex}
+  .verdict canvas{width:84px;height:84px;image-rendering:pixelated;border-radius:10px;border:1px solid var(--line);background:#000;flex:0 0 auto}
+  .verdict p{margin:0;color:var(--muted);font-size:14px;line-height:1.55;max-width:520px}
+  .verdict p b{color:var(--ink)}
+  .note{font-size:12.5px;color:var(--muted);line-height:1.55;margin-top:14px}
+  .warn{color:var(--hot);font-size:13.5px;min-height:20px;margin-top:8px}
+  /* ---- Mobile sizing: bigger stages, text and overview chain ---- */
+  @media (max-width:860px){
+    .wrap{padding:16px 10px 40px}
+    .lede{font-size:16.5px}
+    .pipe button{flex:1 1 30%;min-height:58px}
+    .stageHead h2{font-size:20px}
+  }
+  @media (max-width:640px){
+    .wrap{padding:12px 7px 36px}
+    h1{font-size:29px}
+    .lede{font-size:17px;line-height:1.6}
+    .pipe{gap:7px}
+    .pipe button{flex:1 1 42%;min-height:66px;padding:10px 10px 9px;border-radius:12px}
+    .pipe button .t{font-size:15.5px}
+    .pipe button .s{font-size:12.5px}
+    .pipe .arr{display:none}
+    .controls{padding:12px 10px;gap:10px}
+    .controls label{font-size:14.5px}
+    .progress{font-size:13.5px}
+    .card,.stageCard{padding:13px 9px;border-radius:12px}
+    .card h2{font-size:17px}
+    .card .sub{font-size:15px;line-height:1.6}
+    .lockStatus{font-size:14.5px;line-height:1.55}
+    .stageHead{gap:8px;margin-bottom:8px}
+    .stageHead h2{font-size:22px;line-height:1.2}
+    .stageHead .size{font-size:14.5px}
+    /* stages keep their true aspect ratio at every width — no fixed
+       heights, which would stretch the squares out of shape */
+    .viewbar{gap:8px}
+    .viewbar .vb-hint{font-size:14.5px;line-height:1.55;flex:1 1 100%}
+    .viewbar label{font-size:14px}
+    .btn{font-size:15px;min-height:48px;padding:10px 16px}
+    .samples button{width:48px;height:48px;font-size:18px}
+    .explain h3{font-size:17.5px}
+    .explain p,.explain ul{font-size:16px;line-height:1.7}
+    .formula{font-size:13.5px;line-height:1.6;white-space:normal;word-break:break-word;max-width:100%}
+    .note{font-size:13.5px;line-height:1.65}
+    .verdict p{font-size:15px}
+    input[type=range]{min-height:44px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>How a CNN reads a handwritten digit</h1>
+
+  <div class="layout">
+    <div class="card">
+      <h2>1 · Draw a digit</h2>
+      <p class="sub">Draw one digit with mouse or finger.</p>
+      <div class="drawWrap">
+        <canvas id="draw" width="280" height="280" aria-label="Drawing canvas"></canvas>
+        <div class="lockBadge" id="lockBadge">🔒 Locked</div>
+      </div>
+      <p class="lockStatus" id="lockStatus"><b>✏️ Ready to draw.</b> It locks itself when you stop.</p>
+      <div class="warn" id="warn"></div>
+      <div class="row">
+        <button class="btn primary" id="lockBtn">🔒 Lock drawing</button>
+        <button class="btn" id="clearBtn">Clear</button>
+      </div>
+      <div class="samples"><span>Or pick a sample:</span></div>
+      <button class="btn primary" id="playBtn" style="width:100%;margin-top:16px;min-height:48px;font-size:15px">▶ Run the network</button>
+    </div>
+
+    <div class="stageCard" id="stageCard">
+      <div class="runBar" id="runBar">
+        <button class="btn primary" id="pauseBtn2" type="button">⏸ Pause</button>
+        <button class="btn" id="drawAgainBtn" type="button">✏️ Draw a new digit</button>
+        <span class="rb-hint">Running now.</span>
+      </div>
+      <div class="stageHead"><h2 id="stageTitle">Input image</h2><span class="size" id="stageSize">28 × 28 × 1</span></div>
+      <canvas id="overview" width="920" height="168" aria-label="Network overview: layer blocks flowing left to right"></canvas>
+      <canvas id="stage" width="920" height="560"></canvas>
+      <div class="viewbar">
+        <span class="vb-hint">Drag to tilt the view.</span>
+        <button class="btn" id="spinBtn" type="button">↻ Spin off</button>
+        <button class="btn" id="resetViewBtn" type="button">Reset view</button>
+        <span class="grp"><label for="heightRange">Block depth</label><input type="range" id="heightRange" min="16" max="64" step="2" value="40" aria-label="Block height"></span>
+      </div>
+      <div class="explain" id="explain"></div>
+      <div class="verdict" id="verdict">
+        <canvas id="verdictImg" width="28" height="28" role="img" aria-label="Your handwritten digit"></canvas>
+        <p id="verdictText"></p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ---------- Drawing input ----------
+var drawC = document.getElementById('draw'), dctx = drawC.getContext('2d');
+dctx.fillStyle = '#0a0c10'; dctx.fillRect(0,0,280,280);
+dctx.strokeStyle = '#fff'; dctx.lineWidth = 20; dctx.lineCap = 'round'; dctx.lineJoin = 'round';
+var drawing = false, last = null, hasInk = false;
+// ---------- Locking ----------
+// Once the visitor has finished writing, the canvas locks: pointer input is
+// ignored and touch-action goes back to auto, so a finger scrolling the page
+// over the drawing can no longer smudge or extend the digit. Locking happens
+// automatically ~2s after the last stroke ends, immediately on Run / Lock,
+// Unlocking wipes the canvas clean, so a fresh digit can be drawn from scratch.
+var locked = false, lockTimer = null;
+function setLocked(v){
+  locked = v;
+  if (lockTimer){ clearTimeout(lockTimer); lockTimer = null; }
+  drawC.classList.toggle('locked', v);
+  drawC.style.touchAction = v ? 'auto' : 'none';
+  document.getElementById('lockBadge').classList.toggle('show', v);
+  document.getElementById('lockBtn').textContent = v ? '🔓 Unlock to edit' : '🔒 Lock drawing';
+  document.getElementById('lockStatus').innerHTML = v
+    ? '<b>🔒 Locked.</b> Tap Unlock to redraw.'
+    : '<b>✏️ Unlocked.</b> Draw your digit.';
+}
+function scheduleAutoLock(){
+  if (lockTimer) clearTimeout(lockTimer);
+  if (!hasInk || locked) return;
+  lockTimer = setTimeout(function(){ if (hasInk) setLocked(true); }, 2000);
+}
+function endStroke(){ var was = drawing; drawing = false; if (was && hasInk) scheduleAutoLock(); }
+function pos(e){ var r = drawC.getBoundingClientRect(); var p = e.touches ? e.touches[0] : e; return { x:(p.clientX-r.left)*280/r.width, y:(p.clientY-r.top)*280/r.height }; }
+function start(e){ if (locked) return; if (lockTimer){ clearTimeout(lockTimer); lockTimer = null; } drawing = true; last = pos(e); dot(last); e.preventDefault(); }
+function move(e){ if(!drawing || locked) return; var p = pos(e); dctx.beginPath(); dctx.moveTo(last.x,last.y); dctx.lineTo(p.x,p.y); dctx.stroke(); last = p; hasInk = true; e.preventDefault(); }
+function dot(p){ dctx.beginPath(); dctx.arc(p.x,p.y,10,0,7); dctx.fillStyle='#fff'; dctx.fill(); hasInk = true; }
+drawC.addEventListener('mousedown', start); drawC.addEventListener('mousemove', move);
+window.addEventListener('mouseup', endStroke);
+drawC.addEventListener('touchstart', start, {passive:false}); drawC.addEventListener('touchmove', move, {passive:false}); drawC.addEventListener('touchend', endStroke);
+
+function getInput28(fromCanvas){
+  var off = document.createElement('canvas'); off.width = 28; off.height = 28;
+  var c = off.getContext('2d'); c.fillStyle = '#000'; c.fillRect(0,0,28,28);
+  c.drawImage(fromCanvas || drawC, 0, 0, 28, 28);
+  var d = c.getImageData(0,0,28,28).data, out = [];
+  for (var y=0;y<28;y++){ out.push([]); for (var x=0;x<28;x++){ out[y].push(d[(y*28+x)*4]/255); } }
+  return normalize28(out);
+}
+// MNIST-style standardisation: crop to the ink, scale it into a centred
+// 20 x 20 box, then align by centre of mass. A digit then counts the same
+// wherever it was drawn and however big — only its shape matters. Applied
+// identically to the user's drawing and to every reference digit.
+function normalize28(img){
+  var minX = 28, maxX = -1, minY = 28, maxY = -1, x, y, v;
+  for (y=0;y<28;y++) for (x=0;x<28;x++){ v = img[y][x]; if (v > 0.08){ if (x<minX) minX=x; if (x>maxX) maxX=x; if (y<minY) minY=y; if (y>maxY) maxY=y; } }
+  if (maxX < 0) return img; // blank
+  var bw = maxX-minX+1, bh = maxY-minY+1, sc = 20/Math.max(bw,bh);
+  var nw = Math.max(1, Math.round(bw*sc)), nh = Math.max(1, Math.round(bh*sc));
+  var src = document.createElement('canvas'); src.width = 28; src.height = 28;
+  var sctx2 = src.getContext('2d'); var id = sctx2.createImageData(28,28);
+  for (y=0;y<28;y++) for (x=0;x<28;x++){ var p = (y*28+x)*4, g = Math.round(img[y][x]*255); id.data[p]=g; id.data[p+1]=g; id.data[p+2]=g; id.data[p+3]=255; }
+  sctx2.putImageData(id,0,0);
+  var dst = document.createElement('canvas'); dst.width = 28; dst.height = 28;
+  var dctx2 = dst.getContext('2d'); dctx2.fillStyle = '#000'; dctx2.fillRect(0,0,28,28);
+  dctx2.imageSmoothingEnabled = true;
+  var ox = Math.round((28-nw)/2), oy = Math.round((28-nh)/2);
+  dctx2.drawImage(src, minX, minY, bw, bh, ox, oy, nw, nh);
+  var dd = dctx2.getImageData(0,0,28,28).data, out = [];
+  for (y=0;y<28;y++){ out.push([]); for (x=0;x<28;x++) out[y].push(dd[(y*28+x)*4]/255); }
+  var sx = 0, sy = 0, tot = 0;
+  for (y=0;y<28;y++) for (x=0;x<28;x++){ v = out[y][x]; tot += v; sx += v*x; sy += v*y; }
+  if (tot > 0){
+    var dx = Math.max(-3, Math.min(3, Math.round(13.5 - sx/tot)));
+    var dy = Math.max(-3, Math.min(3, Math.round(13.5 - sy/tot)));
+    if (dx || dy){ var sh = []; for (y=0;y<28;y++){ sh.push([]); for (x=0;x<28;x++){ var xx = x-dx, yy = y-dy; sh[y].push(xx>=0 && xx<28 && yy>=0 && yy<28 ? out[yy][xx] : 0); } } out = sh; }
+  }
+  return out;
+}
+function drawDigitTemplate(d){
+  var off = document.createElement('canvas'); off.width = 280; off.height = 280;
+  var c = off.getContext('2d'); c.fillStyle = '#000'; c.fillRect(0,0,280,280);
+  c.fillStyle = '#fff'; c.font = '700 195px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(String(d), 140, 148);
+  return off;
+}
+function loadSample(d){
+  dctx.fillStyle = '#0a0c10'; dctx.fillRect(0,0,280,280);
+  dctx.drawImage(drawDigitTemplate(d), 0, 0);
+  hasInk = true; document.getElementById('warn').textContent = '';
+  // Loading a sample only prepares the digit — it does not start
+  // scanning. Playback still begins only on Run the network.
+  if (typeof resetToIdle === 'function') resetToIdle();
+  runPipeline(); goTo(0); setLocked(true);
+}
+
+// ---------- CNN maths (real convolution / pooling) ----------
+var K1 = [
+  { name:'Vertical edge', desc:'Upright strokes.', k:[[-1,0,1],[-2,0,2],[-1,0,1]] },
+  { name:'Horizontal edge', desc:'Flat strokes.', k:[[-1,-2,-1],[0,0,0],[1,2,1]] },
+  { name:'Diagonal edge ↘', desc:'Slanted strokes.', k:[[2,1,0],[1,0,-1],[0,-1,-2]] },
+  { name:'Centre blob', desc:'Solid middles.', k:[[-1,-1,-1],[-1,8,-1],[-1,-1,-1]] }
+];
+function convSingle(img, k){ // 28->28 with zero padding 1 (or n->n)
+  var n = img.length, out = [];
+  for (var y=0;y<n;y++){ out.push([]); for (var x=0;x<n;x++){
+    var s = 0;
+    for (var ky=0;ky<3;ky++) for (var kx=0;kx<3;kx++){
+      var yy = y+ky-1, xx = x+kx-1;
+      if (yy>=0 && yy<n && xx>=0 && xx<n) s += img[yy][xx]*k[ky][kx];
+    }
+    out[y].push(Math.max(0, s/4)); // ReLU
+  }}
+  return out;
+}
+function maxPool(img){ // 2x2, stride 2 -> half size, keep max
+  var n = img.length, m = n/2, out = [];
+  for (var y=0;y<m;y++){ out.push([]); for (var x=0;x<m;x++){
+    out[y].push(Math.max(img[2*y][2*x], img[2*y][2*x+1], img[2*y+1][2*x], img[2*y+1][2*x+1]));
+  }}
+  return out;
+}
+// Conv2 kernels: 8 filters x 4 channels x 3x3. Each filter is a fixed
+// combination of the Conv 1 detectors — the 3x3 kernel applied to a channel
+// is that channel's own Conv 1 kernel, weighted by the combo multiplier.
+// Vertical + horizontal = corners; edge + blob = stroke ends and junctions.
+// (Random weights here would produce noise features no classifier can use.)
+var K2 = [];
+var COMBOS = [[1,1,0,0],[0,0,0,1],[1,0,1,0],[0,1,1,0],[1,0,0,1],[0,1,0,1],[0,0,1,1],[1,1,1,1]];
+COMBOS.forEach(function(combo){
+  K2.push(combo.map(function(m, ch){
+    return K1[ch].k.map(function(row){ return row.map(function(v){ return Math.round(v*m*100)/100; }); });
+  }));
+});
+function convMulti(maps, filters){ // maps: [ch][n][n] -> [f][n][n]
+  var n = maps[0].length, out = [];
+  for (var fi=0;fi<filters.length;fi++){ var acc = []; for (var y=0;y<n;y++){ acc.push(new Array(n).fill(0)); }
+    for (var ch=0;ch<maps.length;ch++){ var part = convSingleNoRelu(maps[ch], filters[fi][ch]);
+      for (var y2=0;y2<n;y2++) for (var x2=0;x2<n;x2++) acc[y2][x2]+=part[y2][x2]; }
+    for (var y3=0;y3<n;y3++) for (var x3=0;x3<n;x3++) acc[y3][x3]=Math.max(0,acc[y3][x3]);
+    out.push(acc); }
+  return out;
+}
+function convSingleNoRelu(img,k){ var n=img.length,out=[];
+  for (var y=0;y<n;y++){ out.push([]); for (var x=0;x<n;x++){ var s=0;
+    for (var ky=0;ky<3;ky++) for (var kx=0;kx<3;kx++){ var yy=y+ky-1,xx=x+kx-1; if(yy>=0&&yy<n&&xx>=0&&xx<n) s+=img[yy][xx]*k[ky][kx]; }
+    out[y].push(s/4); } } return out; }
+
+var P = null; // pipeline result
+// ---------- Final decision: a real trained MNIST model (mnist-12) ----------
+// The animated layers above are the teaching walkthrough: their kernels are
+// hand-set so every feature map is easy to read, and they are NOT the
+// weights that decide. The verdict and the probability bars come from
+// mnist-12, a small CNN genuinely trained on the MNIST handwritten-digit
+// dataset (ONNX Model Zoo). Its exact trained weights are embedded in this
+// page (base64 float32 below) and the network itself — Conv 5×5 → ReLU →
+// MaxPool 2×2 → Conv 5×5 → ReLU → MaxPool 3×3 → fully connected — runs as
+// plain JavaScript right here: no runtime download, no WebAssembly, no
+// server, so the verdict can never be lost to a failed network fetch. (An
+// earlier version loaded ONNX Runtime and the model from a CDN at run
+// time; when that fetch failed, the final step could only show a
+// "could not be loaded" message.) It takes the normalised 28 × 28 grid
+// from Step 1 — white digit on black, values 0.0-1.0 — and outputs one
+// raw score (logit) per digit; softmax below turns those into the
+// probabilities. This in-page port was checked against the original model
+// file running in ONNX Runtime: identical verdicts and logits on every
+// test input, and the model itself scores 98.9% across all 10,000
+// genuine MNIST test digits, 99.0% on handwritten 4s.
+var MODEL_W_B64 = 'FukRvN2Xcr4jQgK/9ziEvSA3ET7Aixe/m1jzvkghSr3HqUQ/6eSGPmvI+75Wz2M9bm2CPxgBDj/WIeK+ql0jvgq7Dj9Lkxc/WOiWvlr5HL/4sB09m3FnPjnNX77QUvS+WlqVvqxbI72h2F8+J1n/PoLr2D4M2kY9XjjPvRTHjb61JZC7wvQGP7OLzj5AdRq+50SnvijNIr5Ozrc+F8q+PkJTEb+gfMW+RN0xvp+CaT4UXqo+1fXCvrP8ar6vqIe9QpBuvP/fkT6MB8K85gbWPW3bgT4fOrk+6+IwPy56qz78gNU+PAjFPnCoqD7p2Hg+CSrwvlWQm71b/hO+ZboxvnCxfL6jAXm/szI3v0/ICb9J5R2/cJvlvibCS76fraq+KbqyvmeKFb6KP4K9JTiXvmQyqr7o7qe+vTeivfnEY75DGvS+/cVXvpSja70qqyc+m9wlPkyQyL5doMC8B3P8PaSrLT2yhWk+cp7BPaZ7vj4Op2A+bYE3vD2GOT6isKc+hsWzPjEa7jxfPlY+cnKuPgywW74+9Pm9UAIcuysoZ75HCCW+zF62PTXlUT68GSC+0hFnvq3lD7+IuHa9GiTSPvhcbbxYKfO+8GUQv+qr7L3XgRE+trCNPj98Lj2yOT28Dd0ePFIFfD4xKCA/YuouP3m8cT7rByq+vemqvnjIQ77dIFs9/PgQPpBCOz4QTwy/Tbg7v7KYFr8DucS+CVAKP443sT6dLIG+Bm2xvib6V74pb2E+r64oP/7Euj6OegQ+vmDgvYWwdj2PD5s+eKxyPrA08D7vpmQ+R6XIPWQ6Dz8WlFu+qVTqvuToWL7sk7o+RWD5Pla70L5pwNu+AXx9voxx1D5Ym5k+AXHqvtCam75ZYLe9NF2OPt1a6j0XczC+JQ+0vnGtG774hLI+iEE+PhQtkT2TZQk+PCo9vSbttLxILAe++MW7PVYqbT6w8q0+wQIpPnHCwD7utUc++l2hPiIwET9XrPG9eq9IPpG8Bz79v0M90dkIPvl16DyOfQ6+/Fn3veRFSr7elQC/cbsSvUtiQr4a5tq+iMqRvhnrQr6raiW+tR/evneuuz2pDYq8lSyFvUvmBr61Qqc8pAj4vQrjRr1cZbq9rzfXuzF8A74VB989z4asPUhuLL6D64q+TdubvIjZjT2c0SI9Gu5AvDFpgb0Hexq++0jmvT8Zjz2Jh0k6ibeqPUVkOb4qs/K9RY5dO4GqgD4ZQ0Y+91NfvTU3A77dHNm+Ro+KvozWhL4h96U97Sm0PY8AHzw872q+IxuDvXi7sjylR0u9pogtPgREcT77NZ+8GUYKvkRYL70+Qoe9Aps+PlXXOT75XBS+9pz2PDo0D75vqeg9bSPXPbIYUj0Dsmw9Z8kevt8xCb7sgqE9UJXuPXKNCr6bBP+98hxUvo3QEb78uXu9kLOtvXX7Qb5q7GG+y8NdvhiHsb2k7YQ9rcKEvovb1L0Je6q+n+EJviufAb14suc87Wu3PQin3r0A8D++AS5lvthR0z1n/kK9GRTZvDwUsLxOHes8YQdEPX9Ry7o+tdQ9Rky0vb78YL2MG509MmfYPAP7g77mq5G+IqFVvq+Qkjwe3Yo9PLgMvfr0m77trAG+aM4qvIR68D0Q9y0+KFeJvRl+YT3+CDM+BCyGvW1RDr7NAp6+9wXWvQp5vT0ilJk+1mZ6PY9DZb7Z916+PJexvYN4DT2ggvk92dwSvrO6EL5gtdi+YwMRvb3KWT1oJ8Y8lqeDvB6Z9r1VgSa+nyLGvV8GEj29kl08zE4TPl98oTxvoqy+/4JkvjHrJb6Yfys+33DnPvgfiT6+rf+9GX5fvs29GL7iu5u9UNeDPsOw0j1/T4U9koLXvml0n77PhBO9B6s/PUmF6j05D1q9Vm0Lvv1diL5aLlq+77/9vNuaXj3Pni6+L1uUvp+nKb01j3y+DV/LPVLuRz4YDcm9kn2KvhddGb66Qa+9L5UBO4iIXT16ej89wfEkvtq0vjxZkYU9i9R7PkFgeD1wOlI8S/nBvSm02L3J2Go+7zRRPtMbuL0pe32+lbsTPk/SVD0ZQMS8X83MPYj4ab2+WJu9UkxrvTyQUT30UrE95BR/PRw1Hr6b4w++dJ6lPBpp4jwkI9C9gF7rPNQUA76Ucmi+b52Jvk5wCD7/4p89+9T8vRnjFL4SDjG+zGmZPULgWz7E2pi8Glg+vFONIb7U8iC9EPZqvKghD70I0Aw+AuWAPkMnMz2GC8m+4I2fvWWTGT5HIVM+bFAQvozHRb6DmjG9c8i4PUdIXj4PCay93xRPvp65Br6Disy9LkfhuvEnvL6Gx56+Yy/TvvWvBL26vxO+3W+qvZ/uhL24Ioi+X+hxvVWL0b047RQ9t2oMPsKHGb1CIr+9vhXiO5fapTyIbms+1L8TvNNIL74ovDi+Esy9PDy8Hb5EGFa8zv0Hvc+Err2sP2O+eBeBvsEoPb7jS2a955nDPc5Y1L0z2y2+myMhvj3Z7jo/Rsg78pPEu9EOVj5t3YI9FFwpPkiijT5mfWu9ZTayPZNGFz49ugs+I0gcvMviAj7Zz5C84oefvVf6Bb2sRBu+kq8LPhlG9jyYYpK9dyMhvj6Po72aI8c81pvXOx8ADr43UOg9FyRzPiRZib20UAK+EnnGvLvkXj6zSnY+tq5pvgl0DLwj40i+x+S2vTm3Nr6Z6Eu+dXKevoaz4r3GavS9BcQqPSsaPDzlh7m9hVwlvoZ+Jb55wb+91UTPPegYbD4jEKs+rIkivmlG5bzV7hs+u9QHPQ73UD54Wdw9nDgCPoSK2DxO+T2+OVxcvocSG74pCEe+QTzQvSraiL3b8zm+3d9mvqvefr1wZVe+OXGyvXrYBr7K8PO9XysZvv6tzD3Q1PQ9XOxpPrsu6rz/JDU9QEwhPmwtvD0A52g+q6WyvPdJRD4665Y9lWZIPdyZIL2RukC9AGlqvlUIFL2rrik9TPmeveexhb58x7q9uRMxvjsQdL7VrtU9YHX/vCnsgruGVUy9/7oLPuBzXj5WfU290fArvU3rgb2PIY290e8LPAV0eT4vOg0+6702vAtcEr7LYOQ9z8eVPSTKs719LUk9G40/vfEJQL78Yyq+4xBQveKUrb2Nwts8KiOxvYz0Pr5oN/E7b6cLvh/qdr69E42+jBzZvakpV7o9jZ69p53mPdrnyD2HRiK9IiEDPt4+sz2XdIo+eoxPPmSAVD70BCM93NwYvgSov71z4dy9aGJHvm2mir5QcCC+0hXavEy4xj2WWg68YVJ3vNLyN74cD3C9bAOivYj5Yb6FWdw9g0QCv3Ssnr5z1hG+2AdkPGJICL2EkHq9+3JpvjP1LL5HZfC9N1q6vfAGhT2sRnG+zDaJvKxg7zxntVY+LHMvviK0oD6naGM+1RlzvgjeLr6MOl++4EFLPgv7LD5OLXw9FVsvvcBpib6SzIc9oXWVPtLMGT2bWSs+Y8+lvleKhL5at5S9nhNIvnYbkT2RZ508SHWVvYptYb2QS9i8RoBAvipAvj2e1kG86aw8vj3o+LyMBKa91EvyPbkTCz31Oxu+ZTn/vRBBuD6Vkps+55wjPpZ58D2LAzI+KXRePka1ybyQfVS90KukvFD/2T36duy9DvDRPS4Wgr09m+69DbwIvgfrlL1YHKA9qwWhPC582T3AVKk9CxMePpsRl76dukS+UK6VvR/FQz0XrU4+R9Jivk5Vkr5Sycm+fTEEvitZjL0rLoI+04/HPVWWb73anwy+6YOBvurahz7b5Tk96vh+PSPdNz4QdzM+Nk61PcBYvTzIvZ29+e6fPc+5Pr0AjKy9WleEvU+IAL72Iqy9QLhoPHwOET3klyi+2oB6vjsjvb7H1Ti+87sOPoXB0j09v8y9fBcfvr+Ozb6xFKQ9Z1DuPd78Rz0M4lM+kH7WPXMPmLuBKnc7KFpBvkJ3uz2Co7W9CT4+vaSdJb7STh29qjNHvROIVL10/IY9D8yzPHyjAr40SUa+rUiKvl5MwT2qw2g+2EzDPQvNJr0ho3O+P2sPvmk6JD348Vs+6C+OPS78mz7fa4q9liN3vURqY7yUp2Q+Y6n2Pc0DgL3KMZ+9i9GPO71Ch70CCJq+GhAOvhw2Yr5fMiW+clmLvtFkkb65zly+PQqXvc6mSL4A5Yu+MWiGvlbEPr6+22Y+JIStPErsVDoeRTc8jM6GPVP5Cb0UdlO+FItSvgRxVL5CdqK8yOBOPQ6KmjuqFE69vuJxPqDzg70DA1s9Yr6JPuX2sD75ZFE+bb3UviENfL4L/9W9FIc3vcKg3Dy2ULI9d8xlvgZ+ar6dQ9U7CBeUvPU4rD4hO1M9s6PRvYzWbL3+GSS+k+gevJA/Vr687LI9rEPKvVPPC77lSVC9Gk8jvmFmpj0o8m89Gq9nvSSyPbwOvAC+F10dPqfsEL3sgKe8g6kpvsVzqb6bmGW+KQ6VPJ9jab68AY49mIz/Pcta/j2snk29VR2+OmjAxz3L4YU+Z/YtPRztu701Nog+QFRFPDEHgj35XZU+a9hWvijbpb3zGBu+1LuKPIkH1zwdUJO+BV4fvvBS7b0+7Cm+0RVHvS9Qu73pUa++gO6ovcPpFb6Zv3w9qJKDvaux1z0phAU9rnYkvdpqK73A7RW+vXc+PbwwRL4mEse9mT7bvL+2DryE2Du+2hAFPYfaYD01dWc9clO5PYcqlb22/yY9+AeRPMHFvTwY7K49aBCWPU1Plz21h0k+7xEIPpgcpr1xg7y9HI2tvIIIhT0pYIg8brhMvqC2yL7Bo1o9XOEXPq+AgrzSxz+9Ni1AvjLYHr0nxMS9aTR3vt794b0Oo/+9G9dGvtgzWL64Abe9Hbnlve+DSr7jtem9Yxp0vYUtyj1SsEe71j/CPZ9mjb6EcI2+nfHbPavpKj4LCB++msjNvWkVZ72xdS2+AIXiPdDDA74cHmm+fDzFvXi90L3R9NG9K2+6vaZQyr3FqAG+96ePvc+HCb2R2lC+raUOvm8qZr7EIKu9cnTDPHu6JD74qCG+uBNyvmgTP77H3qk9xOH8Owd3Qr6y3Ba9OJIRvqrrO72gQxc9yd+Qvlx9Kb5+9j2+VJFrvquONr3HKVS+GR5/vcvE2byj9rm9s+yQvATpWr6BBy6+NupOvYZ0JD5jeta9nbw8vllup72Wn8U82emhPh3sqLxtyxe9VzyCvKfcjj2B6dA+RtFEPsW6G76y+KS9BX5CPqvbgj7ZqLk7hjmCvSCgwLyivek83ybdvQOKoL255+I7VHb1vEyAUD4KAdM95197PTzr2L3OFJ09LemIOjfSRD45Um89ni1WvqzJ4r1IThs+WBwYvcLnXb1Lg2a9OjstPpAIMT7hLZO9CowevnJFxz3prbC9GqQaPUW2+L2XozS+z14ZvdEr+L0LTYW9u+89vNxyPr5dxTM+hohpPklt5j0GA6s9bND2vdXzLz7eo1o+Aj9gPc9Vgz755Ti9oiCdvXwD8bwlCMM+ij7wPZq7gTwTlDe+SyKQvHkO1z3pUOc7sEp1vaWbkrtSyw++tcuIvbsvR75kT0S9EblmPFaMWb0flMc9X7o6Psp1iz421Rc+yy/fvdgfybtgP248BxXvPACsLb2eMxW+m7yHvgJzT77CZW2+Ig5EPga5CD4jsxu+hpxhvuJSlr6E2ZO9525WvUNQkD1uGis+Oe8mPna2Ob2vVim+PDUhvjubsL3Xlg+8ecGFvU3X7712A5S+O8MRvqc7j720Tpa9zplAPWXEkD2RwD48pYvIOsAviT6TW9Q+u+ypPh12WT3v6bq9iH26vXHrpL1W0Z69ntUbvio4jr36jSO+FxuQPF5riTy4g9W9y2oavgCtCr7YFGG8DivfvNr3+D3I/kq+8FvVvIYF0jz9zXG9oP9mO9JOwb1a1QW+hKRxvqfg3L3DDYm+CUePvflb3jwGHpY+iyB4PgZn6D2fxsI9fE+Uu8uAjT0zPPI8GPUGvWRZq73WFiC9SyAUPWY/dr1Q/a89QX6Nva/AGj0Wq+c90SyVuwCdVL0BEYe9rtcdvWQKkrybzV2+SIqHvnXPb77hYQ2953jIPWtNOz7pGCQ+QjN7PoBCMz32F0o+MtmWPUeVZT6T3HW9QNuLvME/xr0JnMO9KBHFOzadAL7rOcY9ymgkPjOCwr3+p4e+L+NQvrt1YTweRhw98eK/vSoHIb7KMJK9zj/bvdznCL0HHxg9+N24vUiQrL1x3gC+ysYavhpu5DuvZVU92taqPBA+5j3jUtS9YCwZPdNOhz2KwN48HDFiPAUs473C/Wy+LcI7PeOIqD372ma+2wDSvZkj370CZsi9qoL7vKWlQT4i3jU9wYuavE+ICr4zQC++fAQ5PlVW3T0nzoK8AGALvmgdX7512vK9VR+4vUgUA74f0XW9M6S+vbvUKL6sf429VP1mPU+AqD265wG+6vydPac6pz4bCSM+naolvcDiAL69OYY+v/SjPidz7z0Dvpc+jNTSPkXTgr1pPsU9TsLQvY8QlL0gr5E8Dvv5var1jD3H+6S+ihHlvk9DWb6ggTO9N4FSvmQxTr7IxWe+WmqmvpDXPb0G+hy+QOA1vvBLtr0D/6a+1u7YPeIalj7H07w9RALcvU81771wHOU9VH0kPjKrQz4D04q8khK6vbYGDjyFRrS9K2piPtTXoj7w8w2+VK93PZecJDySamY9+QNlPq2fJz26SYS7G+NJOgZ6jz4Sc/Q8l0wLvbFvUr67MV2+fM7Svnc+Sr5Mll2+AwsGviX0Y75OboG+ZVOJve7vA746yOU8RhCJPQy2qbx6fq+9TiEqPhYACz7CHlU9Db8avsXOM74LIVE+OMdjvbTkHr61UYG+kLY2PdZQKT6Dlp8+E4Q6PKVBdj2kdBu+TgLgPPwuPb1Tdsu9PTO5PRW1+r013Wa9S0bKvVd55ryXzMa9U5Hruwg2OL7FHIO9TofevFS1ir4/eji+khe+vk71ezyPA2G+ur+TvHhlHb5egSq+W78DvvKNir4EDyi9X2QiPvJj5T1r9KQ9NIJJvrD/tb6uwQs+UV5fPrBV9zyxkzq8VPFovnY7gbxIQi0+52EdPo3lgD0aNCC+khdQPGWdDz23edO8Q7rFvLybObys9CU9Xqv/Oy7U2T3l4iq+E92vvm3For0IJoi9L2vBuxAjKr5e4L6+v4Rfvk4H+j0Fq5I9oP/uvXZohb7yReS9nOKrPjgFwz3eOL49D2+yuofJPD3Oct49Js+MvdERkj1owx89lHqDvEG2IL0BmB6+KaT/PbeaVj7OQwm8sjmFPGP0Bz4iH4k9mxoSvsoQRT0V3SI+31crPlkg8b0HdRC+h3SNvcyC/D2Pes29CFAHvXcckr1WSVG9LV9cvkt9Ib5jyO89O7cpOanbFj7tnmy8G8edPRcCBrwj1cK9heyrvOL7/D0rXAU+gFaePdw7tj1dqlw9Ap1KPRw7U72gqyQ9Dph2PTwepD1gv0w+cfw8Pgyjgb1TcXi84LfKPXkcTz6y6sK9QgEkvrEsbL6peou9s9abvRbZmz3e+DI943J2vYgpXb6IGh2+qzVLPTfOYTw00A2+zWwAPkhguz29eK29OHOZvXiPvjwU5JI+932UPtrVyb0jIMu9TUtFPsd+fLyl54w98T82vvtRZTye/Bi8wNrOvmUcur4zAsk8UqbvvayQSb5unni+lwGXvkGFw71y/Zi++y5WvtIwhL2Rib+9NcQFvpMYnr0fHH68HmIIvlT1zT2Gozy+gzrvPTs4Dj4vKQa+ZHmqPO6KQzysw4g80nz8vViHMb4l1No9zD1TvtlBJ7tHTaS9f2WCvGNAXz73qEq+Q2ArvsYjg70ENQK+NVwHPtI2Gb5P59i9wkWGvcvFxD36QuE+jnLsvdXwQ77Keym+UiwFvoHDcr0oI1K+J9KZvjngD75+31I89polPqFlZz3mUF2+PB8SvstPRr0DFYU9W3fLvH2XVr7B+Ae+dTlVPuypmD58q8q+b2yhOjN8JD78yxg+eBIwvnaOZb7FsPq9jvb7PCL7rr2P6HW+cS1UvhY9570WTZ+9KIT7vnx6hb7odsA9r0h3vSgTML4GPMK9zVJxPkDw9Dzi9Qi+ei3vvSBzgj1BjUY+6UaVPI5q5r39b7i9hsB0u2oMKr1wvOI8qVCJvfRV3b0KFpU9t93EOey+DD5VQqO9lLVNPfu0mL2ioBQ9mMWJPfC8oDzasua7Yh0hu+4YFj6dlri9/vGMvFreQrvmlSY9u3YIPgRARb7lwB09ZZqbPad/H72zi1A+u5ZfveL7B75k3C6+9yaqPVQ+Ez1fHgc+4O9nPQF8F77Rp1K9WxLMPDaBwj0epLM9ge88vpSop75udzC+Wbh/Pv/64z2WYvq9GIKIvqTNY73FRq0+UgAwvD/KCr45L7+8A2UivpcaCD6+lyq+XhYWPbEBuj7ZT6277v62vYrbK74GuNQ+ChCsPTHos7uP6DC+rPY1vuo0gr5JckS+rRJcvqXN+DyJJ52+kQUXvvUVJ77rpbm8yLkivq+isL5Iyoc8TsyCPmjR1j5gAjW+C90mvnIOGT5xvE49P8ItPT0Wp76nPKK8t82wPWjUODzWxDG9y6DVPPTlvD0q0Aq8OJS7vLAG4L3MjkM9o8uwPaUhsr2p9NO97dJyvnMleTyA1ps+4e0HPSLEK74g89w9cVMSPhEhIj6RE9C9zR5nPp9WnD1SUBE9FmITvIjGej4jhjI9GeMHPlRu7r32WkA9vaQAvgyWBb7hmYQ+mcIVPqzeZDztLTm+YDr7vWrkXT5FkAU+oOZ9vsbTnr0cr9g9kdGwPm/1Gz6ztji+1TqcPZfLJb3rlKE+bkpxvltGyr07Laq8JcADPv9u/ztID2S9G60mvU1HlDzds5s9tvAXvY1qRr6fQIy+KThwPXGgojvADce90GRJvoKpnb0Y52I9Mw4VvbFBg76HJBI+WdKLPSXADL1L+Fy+FUZNvmN7Mj4DgiG8vD8xvvL2gTyXjQ691xiWPZLMFz4AB2c+6irAPcW5yzxKlNY81m5APa7BNDxobOi9ZToFPkwB8jzmXac91X00vpvbgr59Es09TibnvV01ab4TWYO+DQRKPgEemD6Pewq+xVsuvpZbPb6fp3I9zHSpPYJu+r25C/A9sA56Pr3XrT57uCS85qtSvgMN4b0WAoO8Rr6wvTkYYL465py6o3TGvQh2kr7XRoG+dRKXvsaOS76jG32+su2EvqoD2b3tcRu+7tgHvmz9sb5m2LS+hLDcvFIGOb0++wk+tS6GPaxI8D36lDw+n25RPtRUH75XZA2+wqg9vZ2Lgj2XPUo9Nyk5vukOeL1DkGq+W4jjvUttir6Uiaq92NQ2vqbbjL6D6zG+QbNrvVTigr7MXLC+AwiqvnaXB75DWRq+ntc7veOXOL6dJqC88Q2+PYBynjyi5le+MEW7PEVNCb0YPQ++9XmOvXqDM75TFgQ+BevCPdJOLbsxjg6+LFPHvfXEGD49w589LWKCvTDKAL0DPU2+ovt+PU18Hb7pVQ8+tI4SPQkYkb6M16A9Y2QGParbmTxBlfy9DyiYvS2mKj7bozU+bRMaPlFWN76pMJY9rXMRPmh7I7wltlq+HplIvQipQT41egO646x4vr8hFb4vXAi93q7YPTaFob6Roxq+EAFTO8ilFz69gmW+Ho2BvZu5Wb54Sy49kuS6PRVCLL5Q6ue7u+eZvtNdcr5eW0G+bxN9vYB9hT1hbp++nzMrvmNyZb4ricC9Y2vBvUf8Uz4/XAg/8c3SPbUiDryn4GM+fVnFPgx/gT2p9T89bk91vjqjGD6IhoQ9eoQ9PhOksz3LAo28KL7ZvcNOFT5w9ZM+bPnfPSSi3ry8Kqy8+XGIvYDqbj45/Bo+AuRAvlSMjry069g990OKvmc0pb1rNNg9Opw2vbKBhb4dzjq+18HfPbyMJb6QZDU9pXPPPSAhxD2EI0u8MfzivXtNer24jps89ITEvT10vr6+GPc9XF8hPquYPj4J11O+X5tMvox7Tz4FHds9kOMUvjo7ir6QnTu+CLKbvb2I0728xZm+WKJ5vmGHHb75sVy+V5YePBizQz2s0Ry8JfYXvqCdMr7exlG9vvXqPNAPG7zu+zO+mkO4vW2yy729mKS8AiqDvajGXbuxEEO+SAPxO8cDVT2hdEA+maPAPgwuBj65I2w+cpGMPmoQRD6p8Zy9/v6ovILp0j3hd9u7mnvevMwMkz6KDxa9nQNmPivCOj7ouCO+ixmGPexC1r0WhD6+T4uVvalaL72koKs9Ba6lvrmCxT2xigW+YO8uPafMEL7Mq2C9wPGIvYuiMr0KJDy8sLzgveSWp7zh/5y6YBHKvFECmb3GrKA+GMXSvHcbMT6JIy0+iTJfPX9Kbz6KhFI9Gj2nvdeMobuMy9W9Bm+6vTuEBb4iM8o8ERO+PbKdt719i16+ybXyvSU5qz3jBBS+DmqZvgdwcb0BHFQ+OQ4BvGpSHj6MEQk8XB2QPa1z270mnEe9PF+FvA8x6z1U9UA9C7SyvbsVfb7nBaG+c+lZvlnTiLwExNW+YQKqvgAN8r6SAOG+aJyUvvIosL64Pby+yWWlvkVd0r0lC/E99jRLvpdqub2IImm86pCmvd1jEb3vJcO9S3FmvQAqsT0lCBC+SSHUvdFfGz4+GCY+YDfTvaAzsL3pBUu+003KvAXzhr3lNU09cwzTPdI3Hz64O0O+H9LTvfyhFj6c+so99VHVPCJAdL5/crS892+OvopXGr6Jbyc+1QS5PSYYYT15mVm+GswzPY1sXz5b3w8+YBVAOypZ2L28SwQ+8oA0PBLrdT4wJaq+cWO4vVGxFb4eMF++q42WPKKKzL2Dlru+7ajVvkhU7r2QQqu8Xk7zPe20Mz6mQiA9wRw5vgu8xjthOIG9j4zyPbZy0z4fcN+9PtvSPQzvIb68aRE+E5qYPjmyuDylDxy+5vKgu5lDBT7V3+Y+6PeTPal/Bb49gQm+WmtjO6lDVD5t9hU84BPQPQiUkbymhdK9tVOHvYtUsb2F+fk9+ZJFPhMX1Lz50Ja8Sbc0vqEbrL2oVPG8IzxHvhEi/b1NyLm+78/qvaNb0b0ZCb69jysZPgA6HL4jVmi+9yUWvvEdGb5desw98HyVPAeZcD7UNt09jHYMva50Vb1Xko29AP0KPoerKD6Cdka+SKPxPX7ds73Jfj897nEevt2b971+6qE81JwovmkgAz20ipK+pAmDvmLPpjxWD+u9e9JTvTVJVb7O00y9jzeJvTA7hr67kyQ9ZQ83vroDxL2B6ca9N8qEvS4BUD2wnKU9raEQvno+F74KPdk9R+vtva/Dwr2Ohoq+qNDvvH0mMD5Z87a95/Puvd5xFr5qF328utq+PqNL2b0cvpW9ss1dvAVHwzxejw4+Q2G2PTt7V7vjmZ6+SbdOvuJWAb5zZuo9UYzyPPw1Wr1mDI6+pW1IvfkltL0cn9e929+VvYGlVr7Aohm+Sc0/PKEyB76puw++3/IPvv457T0Rsfi89LE4vn8f0b3/o4M9tjI+PjJJUL4T/WO+jNm0vmElNb7QEXo+ROjGvVrtW7z68lW98YSBvT1BlT7k9hu9aBojPjpAKjzbGpA9Ii+kPnAA0T0W2pQ+Co4VPqgaIz7D8rs+GJhAPhkukD3huMc9THCsvY7PkTzYl8I9CQxkvb14uj3UvQg9nmszPRtNQ716C14+7X97vD5FE75PM5k8R4n4PdRQMj0Xa4S7jHGAu7b5P77Vipw9JE9fvjYW/72bcTM+3Ro4vhOBBb2VtqW+wUlZvjgyKr4HB4Y7QpF4PYUooD3eBxe9VKBnvIIW3b1rZNw9GfcZPpG+Ir6mM8S9236PvWkFSL3YHQK+cizKPKjG3jxdfve8radXvtuw2DwUywk+RcTsPdgVR71Izxg93SWJPjVB0D3sHB4+qYqqPmomnDzflI29XdK2vVecDb5UrEu9372KPU1TGr76Wqe75OSBPIpRNL1IZNQ9kulsvn/zx723HZi9nrdyPZ05OD4mUqe8nH5VPWUEnT2ABpu91EL7Pc9bPD2CwuU9nKUoPuJ2Trv2U6+9R44vvmHmOb7CwUy+0qXhvKAa1r1+LyG+6nmgvYAAXL2fOJA8Kmo4vfa50Lwsb3u9jG2uPKx+hj1cIQO+iy+ePT1uKT4Z8xQ9Wq9rvvFSET6arGk+wi2jPi2QP77KQci+iceYuaMQTb1JKeu9iff4vUnl/T0B5Z07YwYivZbjLr2qOpA9wXYzvLU8bz0C8sW8lR6zPUEv7jwDyL89CfumvZRGxjytsVu9YAiRvf8vc71CjHe+aC8Nvq3lgb7ik9S9hGK5PQgs4LvV/T++XDJivkH+u7384G67kQ1NvuMtBL7928G9vbUnO+oZHTzLBEk9Ax6FPkB+AD3PoIq9zSprvWJ5Qj43XFE8nzUJvtjzTb6JleG96VYjvg4UTb2hgX2+2jMnvt0+cj3HOES9xTqfvAZzLb5Berk7se2avWMlLL5kgLS9/Qcqvnvk4b1uKRu9IEIsPif/WD6aH209WGUOvUOn0r0i19o9Zfs/PUkHRL2XuEO+nl3wvQ/zQ775MwW+60MlvodojL4Xdum9tbcWu8XICb3Igyy8Al0lvnjmCb1dnkk8VoACPQmZ5z2YXZi9jSUQvazG4rzOBAw+66GCu7Ov9b3q0U47HRdLPV08DL0weYO9WvzLvaY9or2Sfcy9Npm6vPqNBj3UUZ29WZqBPQKtvb26P2++wBE0vlJy+L3XD/I9NF/OOA8zLb7OoBK+SUK2vdNXv70kYrm9JsCZvdiXpL2L6sS88H7nvHcunzzQbEM+hS5RPs1kljqId++9rTFxPjNWYj7cYrM9f9CBvpFBo72sXnW+cv0OPqpfaj6sczW+BFeDvfRlML4Bwka9BbkAvhAenb0P+4m9rTP5vdKnd71nb5k9BlqrvTAKJL6HPMY9UkHWPPwo7bz9i+Y9izStPEtycT7Fhw0+gUAwvlxNgz7w6Rk+N7cdvsMVqLtm2Na9lb8BPelUA75WnYM8YPnMvd1GJz375649pmeBvvVumjyeHHC76pmpvFMYGr2fvLc9qB32vXT4i73Ojpu98AXaO8Ba/z3PUQG9VZWOvtTxtD3NAL89JJRTPbnFUT6Y4pI+XpEoPXunLb5ZxLU878INveBcnz2VL/Y8SPPwvXkcBb6x9Q89HJh+PYTyAD5nW9S92ZRzviH/BjwPk3Q9eD1JPthSdDyiwlK98fYHPH+pxDyDIB2+7NJovuHZMr7uS7K9ltWnvYHNzTwjzEu+LRCfvtlehr5/OFW+NpcBvn/6wLyUkh++wLsWvtq40b2wftA9bS8jPdL/KD4zkGK9Il0hvaZ74z3YZW894SzKPm0RFT0ggtA8ElMGPmHG0T5b5PA+Z/j1u/gV3zzBWcY8pSHbvLN/Ar6bw907R6PDPZH2eD3C1LK9sRPlPGEZ372bX6U9Af1bPE2kGj3QAXw+f6e/tzbprL3u91m9QG1+vbQ4uj2I6hg8xpAtPYxpJL7Bbyy8NjdWvfKuMT6teU09fhPOvU8dTLwLNEk9J+Uevq5kYz04dMk9FCAHvoEj1jyAMqg8efyWPXsy/D3i7ia9VSv8PdGlkDwjSMC97Q8wPeVoGj1SRtq92LdwvAmn6jz7lp66MpILviCdvb7CVg8+Dm6SvbY6RD5SXFg+Mp3zu3Apsz1a2g89ShSMPFmYaDw5Tyg9b6hyvQeaXby1Acy99NoJvr07W72qzFc9rWUMvoKT+b30IQK+ePcBvkbg3j10tbk96BdwvSSdmb14S9W9pQVZPgTOWD7iqow9IxmCvsjsJL7kO408iP0vPeq33T0Pzya+925/vg55pDqS67u9bWCRvaKBz735u1m+y0prPTG4YzzB8le6qtYGvpugXb6ZUto8oG0jvUhwVr6jivu9/wbQPNxNGz1esfA9P7P1vVMlLr7SfMe9x/1QPk/sQT4sQyq9j84/PcRlYL2eDZq9oAmjvf1s3r2QnQW+ukGcvFp7Vb7kCgG+zEFUvUc9Cb47EIO+xvxBvfqIHj2NoSW+j+1BvhRmc75HDcA9U4QBPW+FMD6p6xo+zrmIPTsvjjwlcH6+C4+NPc7ZqT0WwxU+vQAYPmW5L76CXsG9as9NO57cQD0pdBg9bHu2vbMWBj1LfDG+lvj/vS/n9T09axO8orK9O1SoU76uqJA9/lqWu198rL2+I0Q9H3BZPDnwKD1pEZ+9hcQ1PVrinT3UhoG72WQ3PDhibD47XxA9RAsSvkacybuCd+I9A6IjPl83s73kAku+b0FLvXJexbrmeR29NOggvalkkDyXSlU7TxA/vqfNhD5WYvY7k2Bzvii8U76uokk9l1TpPSQIGb6uAZO+wEY9vvCO17wKUma+VEIOvnIqU760YA6+i2SjvRhDQr613wm+1gsVvqFpZ73eoha+92BEPc9+bj2sq6y8KaCDPH56Pj7SOVw9J0CKPGNi3L0GxRs7mUcqviUG47yAZJO9vcMVvjiyS77ykSE8Zkn/vFLUrL1HQmm9VSP5PBDhFr5dXHq8WfkxPaH7yr0AqYk9K3MMvrVHoL0jdXk9BPDyPFqVpT1J02A+qlD/Ox/1NL4JBhu8mzZbvAoPbr2eel++qps1vY4bC72tcTW+iUCIO3Hugb3bL8M9Igx0vRSGL72T6gO9VIuPvHweXzwub0I941s3vQ2WCb6dDy+9Q9IHvbhxKL1hV/A85ZF2PoNlTr5ucYS78NUdPmOeNr6qE0C7ESt1vI9mRj45lg49fyGGvTYlVj3T6YA+75QfPgYg5L06UY290b8Dvqqrir2J82K+7lmYvb8R+jw38k++Su9jvrec7L3xud+9cTY3PpEWRj4B6ZY9M3JmPp9ahL3nZ9A8sBSmPe5thD7Mhwo+w4ICvFeZSDwGeM89DDlwPjs/x73a3Ya+QJWUvVhzfD0gXMO9LPpAvlie7b3BZhu+wsSdvVlit72Vk5Q8JNzIvP6zzr1ErVa+gBG/PW5CH71aZ1S+QCpIvmGHNL4zKvC9Bu0lPuCrN774JWO+V2ZqPe6+kr3j29Q7FQNRPpGRED9vUkw+h4gHvk+UlD4p7ok+V6mgPk+07j3A+9Q9CL2hPXk6hT54XiU+tbNIvaHfu70jJ2e9PHf+vSlthr7HxQ++DCwIPdN5er0DkCE8vytyPohiS76xV4k9yXcDPdz8pT6nDRo+9GiQvAd1TD4W4zO+FGkgPhfh7b2+Dy++rClfOwlk6L3TKgE96mwIvvXdVr6angU8swqWvFWeFL2rxBa+IbNlvsMK+T3YbMA9Hr8bPXaik730E5u+wSHAPUNoBD6jHPS9LvFQvo01zb0yUKo9b4qVvoc0pr7g4wy+aYyePcZyaD3cekU9cPYqvr9ZLL65qIO+dkK0PFizuD2Wl8Y9gQe5PQpbBL4VsYo73RYUvSp/ijw7HS++FRgDvgtXITtpAwO+JOaHvv4Kab78ck69a1hHPaahSL1z0gg+GWqnPYd4k73T0L09Ld1YPVjO0T3p7TE8jPPvvY7iUTw17wk+JHTsPT3EOr71QZm96vwTPrdqRD3p47O91holvvAPEb2ZuuA7IrBRvl4vrb1+YcG8IIC/vWjRjb0FKA++chDWvShK7j3UI609wlZzPHQUCL63hCi9CbcJPsgN2TypJSs8hZT5PXJI+T0Droq9/FNGPeRj6j3bzpY9Fq1JPVY6qr05f+q9VvRQvLr3+b2+VbS9Q+MpPvcoAb5HIB0+zJHQvUHgkb7k8Em+Op4UPl6S771AVSK+P3pxvjtGEr7N1ag9Qi3LOxLp/TySMFa+47pHvppjFb11jyG+LEFKvtaqpL5DA3O+Ew36PPjfn75KKqq+FWG2voXglT2vzlA+oycsvnSBfb5axF2+Y/CUPtUfzD4e+vi9ihQzPfSxpz4aM7k+GByBvqnb2j0aKuC8rHFJvuIcTr4KSIK+RCrHPdqvbD4sl5M9BLr9PVyh8z0zQyE+dwv3PLWktL3a2i4+zH4iPpOGAb683FS+KGRNvf5J1D0OMRC+108VPuO8ob2tJr69YNP9vDbosb2kmlk+2w92PXfqoj0UTEa91Z/svPQRHr2Vhcq8nQLsvd5CIz2+2QK9rvdzvq+kDb30Fse9JuCIPUgki7yHLc49ifLWvTslDr6LhBG++buNvvijoD5GWSu9jq5avmq6KL0R4wS+EY52vY0URT0LRLY9t83aPbmFbj7nLye+wxZsvp8aHr5hnZy9YUOZu7ABYj2JPJm93lzNvJFHLT4JGas9MI02Pjr2Wz2FA/g8Zg4TPhxLyz1JVoc+G6EJPTVHCjxkVo4+BBRePl4Pmr1F8gk+TMmiPfhsVz7STGE+PfjIvf46gb30uyK8gQw5vriVSL68JDy+V3DgvULtmzwN9hE+70MqPmeOE71KlNG9SUtzvT69Nb3SAr07inYAvbwZDr6+Rla+70aLvhQdOr7NBsW9KzMqPV13jjlNCbm9uca2vcKmrT3kAra8mD7Gvf068DtHxS89NJIQvtOKN77X6UG+Tf+gvZNz+D0VhbE8w+ecvd5Hj742WMW9i8d5PuIwOz5Fzpm89SKAvkfNbrxUv/A94duWvoACk7w8i0G9ehkovkR7iL1HhpU9f4Y+vfg0372SHII776euPeN+LD0KIUA+L79MvmERGL44Ucm8lMhXvtZEtj1cal89IbXjvVPrND74iJq9SeFFPbTeW77qK8q9y9E9PgEDPb7JNam90avavMvP3L3k+869lz5ZPSbHIb4k7YK9/PTJPUnz9DzZIsc6SnWFPhMmZj3LG26+unGeOyX/Mr6f9kk+MmqLPZpphToLVH8980r9vTChE74ksBi+12o8vhi2FT7VZT++Xo8yvgdhhzvotw6+jDNevQBduzzCxl+9j4k0PHk7/70ovyW9ixZaPi1JyT1g8Ks9zQ+AvUOn173Z/To6FOWUPllpvz3P/zy9EUasPF7Aoz07jb8+CStWPTJkLL4kgac9qe/oPc2kHD5x23A+k5M/PmyQDD5DPe29Mu0BvlTvXb4XSie+eoBqvhPPQ752Pci9khUqvZPmUr17GO68ZwbKvXqIub0Ov0q+x5aHvbMK7L2Ywac94dgaPSbVeb6R9R++tNQRvQ/vh75IGdW8Ky8IPYPPFb4RsB89bt2ivkW5ED55zV4+jn2/vN95Sr4aBwW+anYwPmfpMT7fqNq8F7V0vahxGj5tWjU+yEtnvRMoR75si+a9HefQPSBXgz2+cbc8GFZHvfSfib3fPyS+OAKZPj5zwD3Xh1S9ZApSvg0Lir2ohMA+OYaRPXxQuL3wuLW9FjjhPdtGnz54GyO9GfQwvpGptL0mR6g9wko1Pv1Ckrya/YW+i14mvTkxDj5a5oC9EYtvvhIyK74gHYa9TK2pvZkdUzweaPs8pyc4vkgAfzzFNk09ecTdvcW3Or6rPEq9DaT0Pbvier46izW+p9GDvjkGAr6dEeA912RJvtsEO75I5fq9KBL6vdvkQ76roJy+qG67vXZVbL0jcwU8Dyz0vZHPqL74dkE99WKBPb9+UT0Eugm+50CqvdI89z1C09A9wq50vijiyL3tQAG9PoqbPkiKoz0ng3W+p042vrImkbz0eIE+kTh9OiNSj77ygqu9ppaWPquOcjyMq9m91Spzvq85hbyrFrK+msbVvvdzDL0fH/a8yWolvjcLkL6vAxe+9pR6PbqI7DvavVm+MhBYveguBz2h8FA9GFm2vVm6nL3RhxK+EEs3PS5aIj05tQO+MHuevNZWtL2FMwU9LqPlvZODYTyPNj2+WRxqvvYeob4wa6K+WCnJvZXdRDzhU7C9ttl/vis307zkvyG+SxInPPSagDyVPzI9DaprvE/A0zyOlQ8+HA0yvqJYD7wSZeS9e77oPdj4i72DO4G+eI+GvVQZ5b0Q3s+94ZoSvqyx9r3zmmm+EDp3vqGds71jqwm+NLbCO2uOnb4cVFq8tdUFPfSiwbx6Jcc9995RvsA9Lz01LRI+hQ68PWJDP76qThY+tIcqPmG9Bj4cuSE8daolvrliuj7pg1A+OhTDPX48ZLsOMRa+Abr2OyYVhT2BZnQ90mWMPWvxnb53n36+8tpuPNX5Bz7m70k+zl/dvkMajj3sboW9snEQvsf4wL0uEtG9p0nCuwKN5brC7FW+P8LCvXuSVb5o8lI9nhwQvpK9XzwYQem9EnKovZj23r2vbBC+OclRvlZvN77hm1y+MgQJvgVsSL4mWIm+ZDSEvrb3m72/pVk8YaSRu+lY1L4HFTe+o1UevQWquz1js/g9UsyuPU4Z+z2GP8q9hqHlvZpcEr0SJcW9xm8Xvj/IDj3db0a9lS0MPl2PFT6dSfW9lAhVPqKVaL58v9g+gldwPd1UK7453b2+XdpEvuoqwT194b896vkqvGQgbD58qOe+seQjO1a9S7zYKQI9T8ybvjOrkzz46cY87x+TPiAYLz4xXJi9e7uQPL7F1724jKe9+0N1PbM++Dk2MR2+dAz3Pcp83D3lc8E9wQ2PvfRl0rwogN8971iqvTUfqT3D7DO+MTQsvpJT1z1FfzK+loOovZ3z7T4M5fc8uikjvmlfTD547869cjT9vua/qD4ixTU+zqDSPmxw/D39L42+Gr7uvvEXvr7f/Ku8rRIDviLnRj28acM+zYttvhzW0D7tnbk8InafPTKRK7/Rk3q9/o4/PRPqBr1qqRE+7qMDvijI1DwXxBK8jbI3PrYNCb1Le968Z2wFPjZWOr0E31s9KP6yPGp8w7vsb0u9S7oivjrp3j3VJS6+MvuyPkl8Mr5Mcyk+L70PvkznMb6x6xW9oEMkPXmQRD7tJS491sEnvntC4j6GoJ09sxLgvoKpSj2rbXG+rTrJvfaZz77A/L6+uYl5Pk2HBb+gHxE/DCMOPyvf1b0wWTg+kfvovQ5oIr1Tq+W9OVcbu6ULTrsXeNK9MvubPPW+k7297IC9xv+xPeTRcz0Utzg+p+/cPWm4SL6BVwM8o6OBPUOFcjyAPJO9MeLaPYvter4A5Hk8Ap2rvphMBr2q4yK+DpAVP9CLlr15BwQ/pgIlPqg4Tb7eWrA945GIvvUM974xuSU9OQrUvFZZmT5F3l6+QDmmPZl6iD5QkpS+lX+IPsDsT77Hj/69kXnDO12/ZT5q0Qs+p5nlvJbUj75U57o81leFPeqLFb5FJtE9JosMvtPLZT3mIKa9VAzpO/+lU76q1ec9YHU4vjo6uD5jVGu++8T+O+DBWb7S79G9wJC6PaHuij5XhhS+YKeyPZbLj708GAs+wcrwPdxJx7vEAB690hSwPcwyQj3zExa9/D6nPRR6rD1a+gk+BBaBvTC4tTtSS549/snEvNhCl71/fHg+ChdNPsKVAr4ibMC+XsGDvpNULj707ZS9JrjfuQ6fD731K4E+zbWXPjkpNT5wcdC+cIw3vv5H+b4KBD8/Hh8yvejVJr2+22c9hiKRvh1Sij2ar4y+LzSXvnGPoz4rVcy9usG3Pq5lDL6isXi9hKi2PQq//b0je/a+gMf3vW2Vmr2vzgE/IJYlPg8OCT0wMlS8EkXhPdyHOb7vFla+SswuPo51VT5u39Q9pOYoPlXAVL38e5g+8mL1vSWLNb5yBhK+70Q+uyOzIL76mHq9xhY8Pg0ljD4uh7i993HyvQdF3zylLKs+xsQTvqXik74KkYK+6jjHvcboEz/4I5W+XC8+PmTIbr68Bjo+RvEpvPJFHL1Cl7a9hYYlP4FsKz5n2AE+EI7IvShOWz7GcIc+5aRcPYhvQr92xk++4lmyPrfEDL5X35I+Ru9bPnjKyT22MHa+6V4jPqk2aL4tlYw8JMQ6PPhkMz4Dfkw9TZWePWSQO70tXsg8xrZSvRA9+r61xIa9bk7OPUdkiT7IHSO9ApDIPd8qIr3f0Zu956nauGLiBT2ytp++kG22PY1XlL4vyKG9GUx+PsntJz9gRpS+gFOxPgjv2r5JE4C9LpIpPRszwr30FRK+WlYVPV3uBr57HDk8KtArvVm3z7wCijW+v4VHPc9L6TsI+g+9zRj3vZnrHD02bEm+ZN4bPv9IiD13Q9o8kps6vsCPTb7yk30+cyYSPrrqTrwKCwE+prSUvNmyPbyd8ug9ILGqvqQ9Br6gHxS+zQFgPv8slD4JC4A+qiQyPg7W0D12JYO+rHPlvagzcr2JNRA91zYnvcwLtb3VWo+8rH4PPY3U070jLo49lmOQPklMiD2Efyq+foiHPct8KL4jKNE+0TKAPYlIgr1YWpG+Qoc7Pgcr/T5o75c+1xmLvj3x+rtPSv6+47yvPuq7wj033I2+TbpFPlH1eL59P2Q+KfU4Pm5Orr6fgMk8LA/2vc/Hqj5gtXO+q2z7PDLRqjyLGGy99VdLvD7qgb5Lmay+5KD+PqHwzj5DiLg8vRdlvh1aAjtfU6O+G7L0PEmUMz7ykVs+KMKIPv1L4D1C8JC+KsWnPmMSjT7xEsG+rJgsvww12b5Z4TO+iGhjPvKeBj8pPv8+b/U7v2dnlL2mIQK9VTYdP6/0jD6n7Tm+HtIwPFNAjj5ASEc984xEPsyqEb5708A9A6ARvtSeQ73LgA0+hgLpPSikEbtq80Y8QhcDvsXnVz5a4sk93/Hwu9Aju73njj6+xNm/PT8lYT7ezWE82d+XPKQ/zT14ims9jf+yPSi1hL4On1E9LYQBPYLbmj0BsFy+ZXA9vnvRiT7P3W2+mN91PobfWj4Vggi/CEuhvc7bWD51pS4+qEgJP2VNTL4LVrm7X+lHviEA/r2KZoo9r6L5vSJuXz2BIZq+E+gPuqCeLz7zLkU/nrOKvhVOcT0J8xK+nE7BvB9GtrxCq2++7TCNvi1Tzj3QKwi+EPEKvsUfGj5WKQs+nU+rvRXKEj41NN89yWngva35lzvxMKg912JpvROHBb0y+yo+F8/uvSR4BT6kYu09KBesPXMzD75IL467abOavcgzmj0SthU+g9WVvR7kKL6ZUUW9XvjpPRuWKb7OaMu99ksxvhTVyD1QblY9T+sSPWc3hzmaBuK9B7SiPVWDabykSzc9DKvEvQ5whb1A3pg8vqbYPf/g5T23YTE+NUeGvVXsAz1PfYc9wu/SvTXfOr276rm9dBavPTjxjL3W1Kg+7lYNvhP3gL3NJzA+TsRrvU22Dr4OiY6+3ppuu+qKLL6qQM0+M5nXPSM59ryzy6C+v+3Wu2DNmry7N728CfBUvsJi7j3GRTy9ULz4PTuw8T1R5bY+nAlBvgXlB74kNF0+A8mRvc3mdr3Gbmq8l+bIPZBV3b12sf08X+fHvZfEzDyuzXa+oQ3gPJsPCjswT/Q90YbGPQBVoz5vMCq+VNknPiX8fr5fqAQ9IqLCPc5+gj2XUck+yWrMvlY4Qr5OUXm+zcu+PtjqtL7AZa472xg4vROKbz20P4a+2jtyvQhEtr7Q7lM+FluKPpmoXD4GALe+8BMSvI9NzL4xtmA8ROTYPBCYET5tYU++mKmOPgIh27kOHkW+Wr8iPrpMvbwnleY83KfuPfOakrw3aGe9UOejvVEbl73QJ9S9uscuPQTrsD5bAra+GzGEPbURvr0DEO49JJNbPn9ekz7KU7i+JuugvqI2tD16rc6+/99JPSxYhT61zDq9gE2uvfUSxT4V6oA++E32PEATRL4sYSs8+zYovraLzz0FLJg955SSPVNBCb66WES+qUSWO+zyUzwGR4e8y58yOyt+Fbwav+s9hUyMPazT072N9u09R514PK9g4TxiZfG8ttuzPXNXLj7ZL9q96IXtvSudDb46G0+8Um7VPXzhk7283y4967OpPUYPizws+YM+Lznivf8aEr6ehbQ93AdsPsAcJb3Mvpm9Dq2hvjnGtrynzBO+nYeUvV8qIr6LWiG+BeqHvQ9MtT74EuE7UdAaPXKHj76HBZk8tEypPHvIjD0QgE4+MCvFPVur8b1HePY96G2NvKSRTz2MpN89X1kuvRft5rzIY2M+SlMFPgkSWL3EQP89hsKwPUn+Sj0eu0Y+LHGnvlU9Ur5A/HO+CseNvheoeT1nwkc+LSCjPYNuF74Nn06+L/+gvQUPrbzSUx8/RAoDvhBFur0+H9i9q82UPnnzZb1eLW09D7epvSPXnjwE560+nxMqvfMYM75fPQc+frRuvGsj8b3xdYw91sguvcIpET5Va4I9cBxFvsZE6L1rRka81Y7bPRKPmj5xof+9drsWvXMJlj4ASYa+FqhbvZ0Jrr3a3/g98o0AvAeKl774Kqc9A8fEPoLNsz0nWYY90NAWPvdYAD7Jx2O9Q9eAPi4cybqtnji+DZgovsPA8L0EO+29y1LbvXssKj4Z2rU9AbzqPSU/Rr4aDxu++lRlPbYzCz4OR/28nd9KvIC2qD0bcIU9tpp0vbC0GL74AgQ+4gt6PpSeK75m1rY9ZGESPdnstr0vUDy7ukkJvpd6bL4G/B89G0MrvvboNj7lM8G9ttGZvK5TDD6a/6S+bNVePhr6qT6thPO+xyTlPlqhnb7FWxy+QY06PtP8tb3jBik+kicqPUEHOz6uzjs7v/ybvkmPGj7mkoq9ksYqvrX6DL46MbI9naYlvS99F71GRDm+DSUoPZiS/j25py29bnyCvV3jCr68ebg9nmgTPqOhST6Ljvi8Jh87PcWzhj2/f0G9UYS2PcZHJT1NHVa9XIQfvkznRD6Grgo+TIFAvExGgT0WZeG8Jk6hPCJKnL0tTCc92M4JvSJ2j72NRky97/UWvprITj3I5Xe8FY7dPacsyz1k3wu+VvIlvao7ur0dWXE+mvSEvuvQNb0mL+w8FgNUPa/jfjsoqyA+fnHPPV9lVL4GlMC9SYWCPm07G76elMG+6yEZPseo0j3tWF++O95lusgO7r3oFLo9GyYIP1pCPT5iXR4+ArKdvYkPmz2bs3U+mT3nvnk8BjuK1cu+GMwFvue2zLxERI098V0qvUV7hj06+IG997c/PYiuTbycGO29qspuvv24jb67U1+8kraVvhTdzb7w37u+vkGsPthOTr2+JCu9hhqFvmN+mT7mQ+A+Nnp0PWWEAbx1UMO+AVJgvlnngD5+3TE+sa4yvqFmHr7vKzk+3iq3PoZnM72iL74+ArPnvv3GPz5/PFe8uWwSvmRQE78nVAS+WXUxPhvswz58Bx0+z0wjvm3zFz0UFY68dmMNvcoHM74vPd89IJiZPR7eGz7TAim9HM6KPYu+Hr6veCc+nVJpPovkPz3UWvS8HP3UPT48Qr7S9go+QMi4vR7Mhj5xvJG+j+klP+hqC75PTYQ92Yz2PJrajT4RV2O+JOgkPm+Vdb4hy2W+Za5pvCET6T4fF2q83sZJvh9DjL4WezU+CemTPcCv9L2yQpO9vVDfPUtgM77MWba9PdIvPgr0c72bhek9mC8pPpkFtL4gPA29D3Dwvf5bCb5o9SO+FzqHPo0w3z3yJLe9nGsxvjWLXr0vjjs9z0enPcFPrj2URqQ9gY13vgKYvj4GvM69VXEgvqqKUD2Dkkw+8cR6vt8OCj48yQ87NVT/vGSK+D3o7gG+iiFCvpGsKj6jn/k8K8QePsgCWL1FN9c8mepovhuZCb79hJw+LGu+vRUxPb6Mk8w+/IFivndLMD7GxfK8LzjhPXrxuL38xmG7aQMYPpZRUz0EHC8+WQunPOgnjL72PGe+/HgUvoLXTb1rwYM+bjc3Pk0w1b6YcMI8DsIwviqfAr+DzPw9W6Gcvmj3GD2+QkU+BQLyPlG03r3c9sc74ko+vWJd+b6AKSU9h2ytPTeFAz+qRYa9buoZPneNJL1ENF2+WMd6PvNCCr60VdY95iA4P+wzAr6RK4e+5lr7PXUoZjv0RR+/zMqCPU7R8DwRDqw+8orxvCZI3z24yuc9YDNPvmLTeD6Aad89mnqlvsVUEb5o/4O917tMPnL4CD1c/kG8a8+9PEIYBT06H8s9LuEPPO9r2b7tBAM+P1exPmKOkr4MdIk++axWPtPpQ75bPqk+X2Sbvor8KbukJAC+w1VzPpO2ez5zHU0+BRTmvbNHgb42Nei90UCovkJBWr53M5q96FHFPnlpcr5S6tM+TrLyvWfpJT1hW3A9iFfbPq4+qr7irZi87GmZvn4iuL0DxNS9YC5RO065AL6g6By9x3vRvkhnvjzDMze+EJqkPv+xgr5MS+M93kPNPex8Az4+dko7QHYDPlQC073yRms+BO2fvhXpFT4AMVQ92Ws5PnAnnL2OFIM8uSh5vuh8mz4/Ldq+EISLPpEiHD2mRoE8smuhPmKBrrwQ00g9BspWvDldjT3TtcQ7j+o6vsrPtz07hOw8EwQZvTFf+z2Eyn49J+jfPbRnur0IuS0+d2KlvkrZEL7i0YM+46f/PYP7W731C947SjvuPBFuCLziyzs+WwRPPATic71f2uc7CEYlPjanUz0/qQe9ek8WvmUwK727XMc8eCQlvdZsk70SaX69deTKvQbwnr2O//89XFJpPQWlsz1faAQ+UklEuzjI0L1RjC87QKKPvWG3wz0ndiA+RevUPRUoEz4CUUu+BXZNPvemfr6xjpE8OGjbPRxh/D4kgom+akT4vd8LAr6gVVc9qO6JvvNF3L0OWUo+XHhVPuv3QD79meu9KE+cvpdD7719FLK+V04FP35J8b4ZcG6+1lYePqUVgz7vPDk+scSyvm+Dqr3jF6i9SHFPPtk/Lz7erjS+7usxvoZpij7j1aW99vaRPbXv5r6S9Is9m/J9vaALiT78UQ69Pd04Pdga6DxI2Vy9GlmLPi4W9j0AeVa9iaNkPSbPkzqOdci9jyS3Pc4wdj7fpyq+3m4nvjZFOD4XrBG8ONbnvCy7A75l3xw9rQkDvPAE1T4kWVO+bbADvtaaCT6hAwa7lbqOvgxBlL70Pfu92b4SvrdH9j0PvqS8MBrzPPAXBr0k36496sO+u0HSjT65Sr69Y90mPWXZhL078Ik9XozQvuEHNT7nQk290BTjvtE0CD6KWE27casRv83atD5y4hy+4ZSTPW2irj5oXoC8pfObPH9i4b1Qxg++C0WoPR90oT757qI+twwUu7kKBz02xpa9fXptvou9qT29N6k+BLjvvZH7Db7KePA9IODyvRnbeT7Kcis8nvQmvoaMy71ZA9G9dbERvSLUS76LXD0+As8rOlfoNLzzUz694Bc5PnAbVb7+Di+8pnThPQvhpL4IhGG9zvKUPjBLTT6qvZe+lPSTveVnRD7gvve+z0aTPtDsDz5tJY8+l6MVvSSPpT2zDi++3cv+vVhuir6GI8c+wGCzvoVny70kLtE+puEnPjiCcD5wnKi9ixJvvs6adj4vB1Q9/96IPlnyy70HrRe+pesivl4sPD0/H/M9dB95vs24D76soVQ+9vs8vulmIj7HKv89ztDZvLpQTT1jvqg8qiltPazWg71Fd3+8WCwYPvNj1r3bdwG+JhslviSK5TyjKC6+RJshPr6k9j1Z4Ci+Yb+5PhyAiL6SERG+AUbDPTuqgT2m7dm+bu6+vSe5ij0WpdQ9JVy1PhdaKTxOp6W9YUpPvQrqTb68uq480mw8PpBkLb7+frY8rt/gvdJvmL1YNhO/pCC1PrMQ9z1xaFI+NLADvZmYBz5xKHK+xRy+vaaQBL6qGN497IHyviCTQL0LMnu+bvPsvZn3O74k05c/vFBXvpV8DL4hFq298C7QPvnALD5ge+k9HOz8PR7ptb74ZkQ+jHY9vrRPhj0PEE0+HIOnvaJWRL6jBa29sLeuvQ1QtrswMFa+uUKvPUCwUjtw8hY9U9caPXP1+L1q/tU9yiHAPNFb4b1gYXA9iUhjvXkgTrtQAsm9kytnPapRqr2E8ZG9jwSpvi76WD5A5w29H/pDPosLBT6Gktk92IRyvhEr3j2Ga5++5MMtPiLHnr2WsAI/mCXxPWdwOz5DoS+++ExXPkXomL4jn8I+SnpUvK9qlD1WLom+xrFOPtJbQb2hIP49Sv2HvT6+ij1JW4a9b/llPRC3CL2kLT29c9DkvU5Vv7uTyUI86+urvPxCgD4Jh+C9TvQDvGPbcr7J9Yi7urlXPh/20r0Taa69ezlfvRpsMj455IY+wtIgvurpW7zLdwm+6/uMPAEc4T1Ymvk936cdvuAe9D3qBCQ9G/laPmimNr6fJbI9OPN/vgZDa73vEkU9LjPovNlSEz07S1299F4jPYBRRj7/zbC94UjDPZpvpb1+WwE+zGbfvW9Hlr5ZuJC9Svvhvc9qpj4IPOA9tDIsvRoSPT7L/LO9u/VRvRyruz04x5W9QWvcvezWWT4mk14+O9auPb92d76A5H48W3MVPv9wgT4dPbq9zKUaPqtBNr09qQk+Ac4CviapSL40gKc+QvC9vsuouL741Sc+BrtKvvLyW776XFM+s3YEvooMRb1pKPM94QYSvIzIiT3ip2++a+6GO9hzsr7hh52+0X4Bvg6PjryjZSu9ainOPlVUNb5Vdoc+UMs1Pt+nGj2cYi+9d1dtviZycj2xyh++4RBIPFpytz3syTS+5sVhPcaqJr6+crE9KIrQPmmwl76GyH++Ih4VPt1pBD7b5Na+gI5fPfRsHb6IhmY+dVaqPVRNJr72P7m9QRpCPdXo/j29d7O8qN65veFPFr5HzMq9+hI8PimYmT07jX6+qMOKPlfxA70idAg+w7F3vVO+mz0dyTG+GhY5PkBInL5MxNw9lmX/OzlPsj1chI++QVMSvtBKA7+r2GY+NFIBPqMZiz6GPS+94V4/v8RRRj0qcS8+/mWEvtvORT8jJ8y+L8PDvp9lFD8TxIK+0fI1P6ymgL7Am6a92C8CPu+Ueb2i524+mAbqPBlGwb1ZXuu9jaUJPRiwQz7a6I29rmhJvYZPjL37R1S9NYQ0vmMZPr5VG7W9pOUiPsZuFz3ZBqk9qZE2PeJ517xbvZC9vIDdPRcfBjx5FDC+uqkkPvTKor0iP1Y9d69pPsZsnL5Tztw9NedgPd060j4VyVE8IWQ9vj+Bzj0o9/M8oXZkvqSc2r21rZK+58wyO9GtmbypX+Q8bBnnvDxDNT45K5W6h2UtvuXyOj1yQQG+as7GvXvt2r2cd4I9dJFJvYW9CL4HpAK+gEPEPNZBsjxPhZ89xV4qvoNWZT5yWEA+fUP4vXkXdT3RBQG+k/xuvnj2lb03U4I6uQt5vPdCS76kuUG+WnULPtimWD6rurS8EZ+JvGTyCj7pj809q9DoPtKlJ74aWmq+UlyPPImEWr7ksse9+NJOPkSihT7EcVw+afMTPjferzvBaPo9TI7+vbz0gjyy1gK+UTyuPd5KZb6dR649M2s3vZjFKL2WIQy8SpPcvY/v6b0DyCK+kDJkPkCr7L2J9DC+glaZvDqDgrxOAE48FivIPHr5Fz4JuSo+kn1YvhO4cDy7cUa+Xl0cvp24Lj7dBZk9dr/zvYIzy71nhBU9F0OfPjx/xL2dCNG9hxLmPrFcRr7AgHQ+aC4Evr8L3DzmYoM+N4VLvpCtA75rEwG9M67ZvVYAHL03SwM9OWt/vTEWpb0cYQg+YXapPZBUqD2P1/48SH8vPLJ79zy6fuy+iBE8PiBmsTzD+6O9+wmLPI5INb0oTJs9o78NPhC/bz5MXaO8k+KJPXHVjr2Sek49/dsbPTUz+r28jrK9c4GCverQLT5AL+K95NdxPRoA6z6HaxO+0cQbPskqFD7GV5y9ZCWavgB+WL28EWw+0JRlvk1E3r0LqUG9wUsNPk4ygb54lx0+nBmnve7JNj7KmXE+Y4Q4vhjVZj1mnTo+Z7V4va7EED3AtKu9FwIgvBm52L3hJs69FDOXPQtlJj7fcSY+Bc6UPWvwiL7pN4k9iVVIPl0jMj7BB6q+6HtZvvkLsDzOriW9MK6pPR1yS73nNi29X5dbvchPcD7kA40+fkgZPculcz4BnXA815zQvd6BrT2Mh1G9h9PQPPLFzL4/FbA+EimYvaM1yT03qR0+zkFrvubPPT7GnGI95BTivFOmwL30WeK95YSqva2RKT54ckU+w/AlvlG4kb5Vc2O7dvzfvRDohz6JwQe9vx2/vd4rDr6EKJE90QyFPttxMD6nkoK+szpovTfOlT0jX3W9W4S8vdXXZr6gKB6+1A+ZuiqoiD6HFwE+PPykPgZ7BL5aLSg9K4wcvtRm7z6NS4C+pm2lvbwNGL6ATpc91MamvhVXir1ahvw7gc6AvAYbcj7XG+0+LMaOvnDYGL57Np29xFFxPnQqU706kwA/i0sFv0gbGDwzuTC8GpTEPg+uIb5RTds8n2mAvl/tCD4fWGc8Q5ZpvsD8wj71u6g97j5OvS0lj75ulBk+WBsEvrTJ0D2DsLa9EuKjvWAi4Tv1XRS+sDzyveMAsT3TpPy9CerHPjWHSTvCuUu9Zg5gvrvJHD6ZGQk+bXvsPXuOA73CGte99rdWPmEo7LyqoWe+5jDGPTTBYb6u2vs9FHAOvlwHMD1Hqcq9k7CFPeMF8DxK2a89bw9KvqGPyD3d8928fXAYvsyRz7xg2nQ+WXtdvEUqzL2zsrq9grODPG7zjT5HTNe9Km3EvX2GLT2DL0+9qsNZvjYf8T1xX1k9BXoXviNN27wSOb89+9vPvSaJxrwE0009IjkevDIB2T0RpKQ9HyAZvoapkz0MYqg9LZq+vaf6vj3mCo++misgvG17Jj6FGTo9RQgCuwIRjb3NcD6+O6KWO+n8U77ssmg9QOYmPrpoIb7hBM29UwGMPfqsq70AB349EIqFvhA3O77bWh6+3bliPkRrmD5QdxE+KibdPCcPQb5PVtW96SDlPVc2RT7+3/c9imV+OwE+K70vMgO+ecDPO+iB/r0ZOVy9J7lzvdy8Cj0yIYw+JYfdu+0Byb1fAfu8XnPPPTN9jT1KYK68Lc5Tvr8oJD7rPwE/IM//PXvz672V92a+HuxrvFamuj3y+B6+VzBWvhRKw714q6G+R5whPkjgDL5lB+I9fTFJOoZ2Mz5wKJM+FT8lPl2CP74VRq69aZGCvr/NzT121rW9trCHPHhfhb0JcAw+KTuBvujVdz7mhVQ+yQ8zvV5jhD7OrTU+G+QJPuaJo74RQ8y8J099vifoab4NTZY+CyoivpIylLtOgZM9MrOkPswOkj2/ixa7ySzbve3ALD6G73W6+3iKPuQD2704+om+Wki/vQUztb4qF5q+hVW0Ph7Wh73ilKK+3TNpvrUrYr2N4PM+UUqhPvO97zvUksW+QzrOvUwNGT4myf48HuSuPWr3tz0Zfc+82a3Ivc6qhT4M00k+cD77uz/7/D5Ehzu+JP/jPT7juL1CqSs+INxuvgcGYL54qUq+5iD5PfQEiz1JIRQ+31phvh9iPr3Rj6m8zaGnOoWKET5ddYC+KQR9PM+8sD6SVrG+/DCrPMbxnT5VM3A9ANA+PTi0Yj4uFv69tyOfvZYhmb2Y59u9H4SYvZ+iGr1/CYM9kj/oPaPSDL4udCo+5lgFPblu3D1fRie9XhEiu+IbnT4XYyy+xmyRvub1tj7tLB8+Av46PriwFT7vozi+QOF5vhL+ib3P7RU+BRUAveL/wb5xvLo+aqq0PYCWlL0XxI+9Dlr+Oz2U274+cby9LI3IPi2Hn75Wceu9Eh91Pugfpz3B6bw9fF6kvff1ir34mKS+/Y1YPuWdCL7ktXC+XIc3vtVYeT2Bry+9k1pePqk3U75H4k0+WGKlPQV/ZT5uIhS/bwBFvSlkcr5Gq6w+gxASPqoKmD6w/om+AP1PPXwtdbyu4Qq+uWeAPHhdZjwnTwo/d8XZvjq9hL7/R209J/6GPoqapD0CpXi+dQP3PeIbuD0ph/o+XHM3Pvymd712si6/TsuGvvSGDb5laY8+xUwLPk6ljj6+LhK+tJ26vpzRLjxWPj697rrlvbAkbD6F2o+9HqCAPngC8z3/NpQ+AqmgvglT5j1rNQS/EQW3PvzURb541jS+oT5EvR79Hj64uLs+zKLJvfCGP73HqUg+v7IIvldKX728Twy8iKxRvnflUb5GfTG+oWsIPQG1cL1+FZ+7xktCvnU28z0bFrq9+Q7BPSjaED6mImI+GEviPN4uZr3DbyI+SN0TvkdkKD6iphy+BRArvsKgKz3WYby9bP7DPQjJ17wM4DS9Ho0yvtuBkT6jgfi+NJ+Wvklrhj4OirS9rXRavqrF4j5SCs69Fe/JPk4WDb8aBnQ9hfwcvl6nCD6nL/I+pxU7PQM2Qr474gs/rsyyvmS+AD8HH4i+qHOivf8qxb5O15w+vu8qPoN+yj3fqRa8j9BkPcXYZj7bbBA9m4RfvUQuorsJjQe+7uPQveHj/jzxNvi8NhWtvXZiG72F0tS9v0TGvTuYz70/v6U+OImJvoTPSz1Wntk9Px2qO/LeJb6vMs49nWVdvbNmV77+wfQ9KQeGPhgNC75Z8AI8kqK6PknDlL422Ro+KS79PBVHuj1i+ey+mvZevrc2p7tGHRU+BpBbPtz5Uj7EnhC+BvMhPiLNDry/68i9AcKiPa8DD74x2nw9qGyJPX1PirzMZ8o9UeNkvXSRezze5wo+DhkAvjPFBL1Mj4s9AR1TPeZxt702FUa+HGckPQwnAT5nUqu8uuAcPRFqib6DuSu+H2QIPmbwRz4a1d28VGxgvDCrGD6nyeG9JAOJvrOkLj7E5J6+ZnAFvpjuST2C7SK+LPN/vAvNUT1+Iw8+GcPXvbRYF77czCy+OxOdvVJCgD4O1ES7cUM2vpVcSDyUhWu9OhzivfWO0rwzk5M9jegDPoFe3L3ttxq9qpcRvmjxarwND+a9JMC+PpP9Vb50pw4+3OPevbBpUz7Xvgu+CbWkvC9ZXD3hPes9awlzveHAkr7DCkq+HrqEPlo4OL2DEwQ+D0AHvW0M1T1m7da9dQ25vqTU0L5Oagg/WR3ivmI58j6vumw+NDusvsUTzz6a7SG+1iHHvaPGZ71Iway9GVCSvVfvHz5K4zk+XSsrvv6qwb3nY/e9zFCaPPeKJj6074q9H+1vPV9NML2W6xE+RAEmvlYYPr50vXQ9KSCJPjiz47wZsQa+jVUzPnxTGr48qgU+n64uvgeanz3PCJK+mkT6Peizvb2sgQw+4dtPvhU5ZjuhiEA+tmPpPE90Grwy9Lk8YkbJvfDnOL6yee8+yFEmvv8wzj1rH6C8gj2RvWGCLL2sMPI7vI9YvQE47b0EQwG+GXl1PUuoEr6t79W9ng0pPRjr7z1/6PW9c0A0PqaDM74i9oM+yCksPpU5nbz7+US+GU4XvicIFz7DZ3K+05bdPZpGWD1B9YG+fN7JPntz87sARPe9UwQOvvbyx70ABEc9Ok0wvuDaWz0NKIk9Tpq1PDf1n7k3RAO9BAZ0vVuCiD2eJRs9EoSTvfuybbz2sMq9Hnduve96jr1j5X+9JETgvbPLCz4a6dk9eAsuvlDJRL5yS5++YZuIvU5KiT6VlD6+pZrLPpQRvzykP2w9kX1ePmCXhT5BYIg9vjemO/P6Ar+pbBS9zkgFPnldjj7aNwQ94A6/vikuTjy1KJS+F1WHPrr1Q77YO4M9odTfPmeEwL5Jj/G9rfWKPvqPoD2wd9m9hJVqPfmSzbw2VgW9U6LJvfelL73REIk9mfGdPEqQBD4bnga+FwfQPe8kyj7tFmG+T0OpvqPYhL4U4NK8jy9AvmmaJD2phAQ/gUMEvXeVBz35z4e9eTa9PoLvsD0BnV6+W7envnRCUD6Kjyo9xNQYvRxHgz6CqIW+A1aYPnC+B74OibI+eNXMvmVrw7wljRw+8IKzvgWRzT4mOrm7nvuCvhT1+7w5hPi969QQvrQUcj1wmbK9QI+5PTXVFDwvDdU7jInCO7zcCLzcIja+kGbmPrn9Hr7nyVe+Z2CIPXU/Jj7mQoW9VeO2OvdGPb7y/Oa9PffNvVgEyT1qIU2+Jx62OzNOuj6nb+Y9uVztviecez0nVb++f9MEP/rgAz53FPK9LFgOvp/OVD5fTYu+gS6KPqgsY76CvnA+E8MVvZ7n+T30uje9MVH/O3F4iz1vtfU8h3EBvoGVDz5scmK9r0ZKvQqxrD3FZV+9';
+var MW = null, modelError = false;
+function _takeW(f, st, n){ var s = f.subarray(st.off, st.off+n); st.off += n; return s; }
+try {
+  var _bin = atob(MODEL_W_B64), _buf = new ArrayBuffer(_bin.length), _u8 = new Uint8Array(_buf);
+  for (var _i=0; _i<_bin.length; _i++) _u8[_i] = _bin.charCodeAt(_i);
+  var _f = new Float32Array(_buf), _st = { off:0 };
+  // Blob order: conv1 W (8×1×5×5), conv1 b (8), conv2 W (16×8×5×5),
+  // conv2 b (16), fully-connected W (256×10), fc b (10) — 5,994 floats.
+  MW = { w1:_takeW(_f,_st,200), b1:_takeW(_f,_st,8), w2:_takeW(_f,_st,3200), b2:_takeW(_f,_st,16), wfc:_takeW(_f,_st,2560), bfc:_takeW(_f,_st,10) };
+  if (_st.off !== _f.length) MW = null;
+} catch(e){ MW = null; }
+if (!MW) modelError = true;
+function convReluSame(input, C, H, Wd, w, b, F){ // 5×5 kernel, zero-pad 2 (SAME), then ReLU
+  var out = new Float32Array(F*H*Wd);
+  for (var f=0; f<F; f++){
+    var fo = f*H*Wd;
+    for (var y=0; y<H; y++) for (var x=0; x<Wd; x++){
+      var s = b[f];
+      for (var c=0; c<C; c++){
+        var co = c*H*Wd, wo = (f*C + c)*25;
+        for (var ky=0; ky<5; ky++){
+          var yy = y+ky-2; if (yy<0 || yy>=H) continue;
+          var ro = co + yy*Wd;
+          for (var kx=0; kx<5; kx++){
+            var xx = x+kx-2; if (xx<0 || xx>=Wd) continue;
+            s += input[ro+xx] * w[wo + ky*5 + kx];
+          }
+        }
+      }
+      out[fo + y*Wd + x] = s > 0 ? s : 0;
+    }
+  }
+  return out;
+}
+function maxPoolF(input, C, H, Wd, k, s){
+  var oh = Math.floor((H-k)/s)+1, ow = Math.floor((Wd-k)/s)+1;
+  var out = new Float32Array(C*oh*ow);
+  for (var c=0; c<C; c++){
+    var co = c*H*Wd, oo = c*oh*ow;
+    for (var i=0; i<oh; i++) for (var j=0; j<ow; j++){
+      var mx = -Infinity;
+      for (var dy=0; dy<k; dy++){ var ro = co + (i*s+dy)*Wd + j*s;
+        for (var dx=0; dx<k; dx++){ var v = input[ro+dx]; if (v>mx) mx = v; } }
+      out[oo + i*ow + j] = mx;
+    }
+  }
+  return out;
+}
+function modelLogits(input){ // the mnist-12 forward pass, exactly as trained
+  var a = convReluSame(modelInput(input), 1, 28, 28, MW.w1, MW.b1, 8); // 8 × 28 × 28
+  a = maxPoolF(a, 8, 28, 28, 2, 2);                                    // 8 × 14 × 14
+  a = convReluSame(a, 8, 14, 14, MW.w2, MW.b2, 16);                    // 16 × 14 × 14
+  a = maxPoolF(a, 16, 14, 14, 3, 3);                                   // 16 × 4 × 4 = 256 numbers
+  var logits = [];
+  for (var o=0; o<10; o++){
+    var s = MW.bfc[o];
+    for (var i=0; i<256; i++) s += a[i] * MW.wfc[i*10 + o];
+    logits.push(s);
+  }
+  return logits;
+}
+function modelInput(input){
+  // Flatten the 28 x 28 grid row-major; polarity check: MNIST is a white
+  // digit on black, so a mostly-bright grid gets inverted first.
+  var flat = new Float32Array(784), sum = 0, i = 0, y, x;
+  for (y=0;y<28;y++) for (x=0;x<28;x++){ flat[i] = input[y][x]; sum += input[y][x]; i++; }
+  if (sum/784 > 0.5){ for (var j=0;j<784;j++) flat[j] = 1 - flat[j]; }
+  return flat;
+}
+function classifyWithModel(target){
+  // Synchronous: the trained weights live in this page, so the verdict is
+  // computed the moment the pipeline runs — nothing to wait or fetch.
+  if (!MW){ modelError = true; if (target === P) updateVerdict(); return; }
+  var logits = modelLogits(target.input);
+  target.logits = logits;
+  var mx = -Infinity, i;
+  for (i=0;i<10;i++) if (logits[i] > mx) mx = logits[i];
+  var exps = [], sum = 0;
+  for (i=0;i<10;i++){ var e = Math.exp(logits[i]-mx); exps.push(e); sum += e; }
+  target.probs = exps.map(function(v){ return v/sum; });
+  target.pred = target.probs.indexOf(Math.max.apply(null, target.probs));
+  if (step === STEPS.length-1) updateVerdict();
+}
+// ----- Probability / raw-score formatting for the final step -----
+// Softmax on a confident trained model saturates: the winner sits near
+// 100% and the other nine probabilities become genuinely tiny — but never
+// exactly zero. Formatting them with toFixed(1) erased all of that
+// information ("0.0%" for everything else), so probabilities are now
+// formatted adaptively: enough decimals / significant figures that a
+// 0.08% runner-up, a 0.003% third place and a 1e-6% long shot all stay
+// readable and visibly different. The raw logits are shown alongside,
+// because logit gaps stay legible long after percentages get tiny.
+function fmtProb(p){
+  if (p == null || isNaN(p)) return '—';
+  var pct = p * 100;
+  if (pct === 0) return '0%';
+  if (pct >= 99.9) return pct.toFixed(3) + '%';
+  if (pct >= 1) return pct.toFixed(2) + '%';
+  if (pct >= 0.0001) return pct.toPrecision(3) + '%';
+  return pct.toExponential(2) + '%';
+}
+function fmtLogit(v){
+  if (v == null || isNaN(v)) return '—';
+  return v.toFixed(2);
+}
+function rankedIndices(){
+  if (!P || !P.probs) return [];
+  var idx = [0,1,2,3,4,5,6,7,8,9];
+  idx.sort(function(a,b){ return P.probs[b] - P.probs[a]; });
+  return idx;
+}
+function rivalsText(){
+  var r = rankedIndices();
+  if (r.length < 3 || !P.probs) return runnerUp();
+  var parts = [];
+  for (var k = 1; k <= 2; k++){
+    var i = r[k];
+    var lg = (P.logits && P.logits[i] != null) ? ' (raw score ' + fmtLogit(P.logits[i]) + ')' : '';
+    parts.push('<b>' + i + '</b> at ' + fmtProb(P.probs[i]) + lg);
+  }
+  return parts.join(', ');
+}
+// The result box shows the user's own handwriting, not a typeset digit:
+// P.input is the normalised 28 x 28 grid of what they drew (white ink on
+// black), painted pixel for pixel into the verdict canvas.
+function drawVerdictImg(){
+  var c = document.getElementById('verdictImg');
+  if (!c || !P || !P.input) return;
+  var ctx = c.getContext('2d');
+  var id = ctx.createImageData(28, 28);
+  for (var y = 0; y < 28; y++) for (var x = 0; x < 28; x++){
+    var p = (y * 28 + x) * 4;
+    var g = Math.round(Math.max(0, Math.min(1, P.input[y][x])) * 255);
+    id.data[p] = g; id.data[p + 1] = g; id.data[p + 2] = g; id.data[p + 3] = 255;
+  }
+  ctx.putImageData(id, 0, 0);
+}
+function updateVerdict(){
+  var v = document.getElementById('verdict');
+  if (step !== STEPS.length-1 || !P){ v.classList.remove('show'); return; }
+  v.classList.add('show');
+  drawVerdictImg();
+  if (P.probs){
+    document.getElementById('verdictText').innerHTML = P.ink < 8
+      ? '<b>Canvas is empty.</b> Draw a digit first.'
+      : 'It is a <b>' + P.pred + '</b> at <b>' + fmtProb(P.probs[P.pred]) + '</b>.';
+  } else if (modelError){
+    document.getElementById('verdictText').innerHTML = '<b>Model failed to load.</b> Reload the page.';
+  } else {
+    document.getElementById('verdictText').innerHTML = '<b>Scoring now.</b>';
+  }
+}
+
+function runPipeline(){
+  var input = getInput28();
+  var conv1 = K1.map(function(o){ return convSingle(input, o.k); });
+  var pool1 = conv1.map(maxPool);
+  var conv2 = convMulti(pool1, K2);
+  var pool2 = conv2.map(maxPool);
+  var flat = []; pool2.forEach(function(m){ m.forEach(function(r){ r.forEach(function(v){ flat.push(v); }); }); });
+  P = { input:input, conv1:conv1, pool1:pool1, conv2:conv2, pool2:pool2, flat:flat, probs:null, logits:null, pred:-1 };
+  var ink = 0; input.forEach(function(r){ r.forEach(function(v){ ink+=v; }); });
+  P.ink = ink;
+  // Final decision: the trained MNIST model (weights built into this page)
+  // scores the normalised input; P.probs / P.pred are filled in immediately.
+  classifyWithModel(P);
+  return P;
+}
+
+// ---------- Sound effects (synthesised in-page, no audio files) ----------
+// All sounds are generated with the Web Audio API — oscillators with
+// short envelopes, nothing is downloaded or linked. Sound is ON by
+// default (there is deliberately no mute switch). Browsers only allow
+// audio after a user gesture, so the single AudioContext is created /
+// resumed on the first tap, click or key press, and again when Run is
+// pressed — after that the scan and NN sounds play on their own.
+var Snd = {
+  ctx: null, master: null,
+  lastStep: -1, lastRow: -1, scanDonePlayed: false, lastTickAt: 0,
+  nnJour: [], nnWinnerPlayed: false, finalPlayed: false
+};
+function sndEnsure(){
+  if (!Snd.ctx){
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      Snd.ctx = new AC();
+      Snd.master = Snd.ctx.createGain();
+      Snd.master.gain.value = 0.55;
+      Snd.master.connect(Snd.ctx.destination);
+    } catch (e) { return null; }
+  }
+  if (Snd.ctx.state === 'suspended') { try { Snd.ctx.resume(); } catch (e) {} }
+  return Snd.ctx;
+}
+['pointerdown','touchstart','click','keydown'].forEach(function(ev){
+  document.addEventListener(ev, function(){ sndEnsure(); }, { passive: true });
+});
+function sndTone(freq, dur, vol, type, delay, slideTo){
+  var ctx = sndEnsure(); if (!ctx || !Snd.master) return;
+  try {
+    var t0 = ctx.currentTime + (delay || 0);
+    var osc = ctx.createOscillator(), g = ctx.createGain();
+    osc.type = type || 'sine';
+    osc.frequency.setValueAtTime(freq, t0);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(g); g.connect(Snd.master);
+    osc.start(t0); osc.stop(t0 + dur + 0.05);
+  } catch (e) {}
+}
+// A very light scan tick: one short, soft blip per scan row, rising in
+// pitch as the sweep moves down the face — quiet enough to sit under
+// the animation, clear enough to hear the scanning happen.
+function sndScanProgress(stepIdx, row, totalRows, done){
+  if (stepIdx !== Snd.lastStep){ Snd.lastStep = stepIdx; Snd.lastRow = -1; Snd.scanDonePlayed = false; }
+  if (row < Snd.lastRow) Snd.scanDonePlayed = false; // cycle wrapped — re-arm
+  if (done){
+    if (!Snd.scanDonePlayed){
+      Snd.scanDonePlayed = true;
+      sndTone(880, 0.10, 0.055, 'sine', 0);
+      sndTone(1318, 0.14, 0.05, 'sine', 0.07);
+    }
+    Snd.lastRow = row; return;
+  }
+  if (row === Snd.lastRow || row < 0) return;
+  Snd.lastRow = row;
+  var now = (window.performance && performance.now) ? performance.now() : Date.now();
+  if (now - Snd.lastTickAt < 55) return; // throttle at high speed settings
+  Snd.lastTickAt = now;
+  var f = 540 + (totalRows > 1 ? (row / (totalRows - 1)) * 360 : 0);
+  sndTone(f, 0.055, 0.038, 'sine', 0);
+  sndTone(f * 2, 0.035, 0.012, 'triangle', 0);
+}
+// A soft, quiet ping for one NN landing: a single sine through a
+// low-pass filter, with a slow attack and a smooth fade. No harmonic
+// layer, no sharp click at the start — that brightness is what made
+// the old tick sound harsh and noise-like.
+function sndSoftPing(freq, dur, vol){
+  var ctx = sndEnsure(); if (!ctx || !Snd.master) return;
+  try {
+    var t0 = ctx.currentTime;
+    var osc = ctx.createOscillator(), g = ctx.createGain(), flt = ctx.createBiquadFilter();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, t0);
+    osc.frequency.exponentialRampToValueAtTime(freq * 0.96, t0 + dur);
+    flt.type = 'lowpass'; flt.frequency.value = 900; flt.Q.value = 0.4;
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(flt); flt.connect(g); g.connect(Snd.master);
+    osc.start(t0); osc.stop(t0 + dur + 0.05);
+  } catch (e) {}
+}
+// An NN particle reaching its output neuron: EVERY landing sounds —
+// one soft ping per particle, no exceptions. There is deliberately no
+// throttle, no minimum gap and no probability-based silencing: if a
+// dot reaches its neuron, its ping plays, from the first arrival to
+// the very last one draining in at the end of the stream. The ping is
+// deliberately quiet and mellow: a low scale (392–988 Hz, a full
+// octave below the old one), one plain sine with no harmonic on top,
+// a slow 30 ms attack so there is no click, a low-pass filter rolling
+// off the top, and one low, even volume for every particle. The one
+// thing that still ties the ping to the result is its pitch: each
+// output neuron keeps its own note, so where a particle landed is
+// what you hear — but landing on a long-shot neuron sounds exactly
+// as reliably as landing on the winner.
+function sndNNArrival(dst){
+  var d = Math.max(0, Math.min(9, dst || 0));
+  var scale = [392.0, 440.0, 493.9, 523.25, 587.33, 659.25, 739.99, 783.99, 880.0, 987.77];
+  sndSoftPing(scale[d], 0.16, 0.011);
+}
+// The NN vote finishing / the final verdict: a small three-note chime.
+function sndWinnerChime(){
+  sndTone(783.99, 0.14, 0.06, 'sine', 0);
+  sndTone(1046.5, 0.14, 0.06, 'sine', 0.09);
+  sndTone(1318.5, 0.24, 0.065, 'sine', 0.18);
+}
+
+// ---------- Stage rendering ----------
+var stage = document.getElementById('stage'), sctx = stage.getContext('2d');
+var W = 920, H = 560;
+// ---------- Layer-block rendering ----------
+// THE MODEL: each layer is ONE solid 3D block (a cuboid), drawn in cabinet
+// projection. The block's front FACE is the layer's spatial size (28 x 28,
+// 14 x 14, 7 x 7) with the live activations painted flat on it as a texture,
+// and the block's DEPTH (thickness) is its channel / mask count: x1 is a
+// thin slab, x4 is thicker, x8 thicker still. Data flows left to right
+// through the blocks; faces shrink while depth grows. No per-pixel pillars.
+var viewAz = 0, viewSpin = false, blockScale = 40;
+function depthDir(){ var a = -0.62 + viewAz * 0.8; return [Math.cos(a), Math.sin(a)]; }
+// ONE thickness for every slice of every block. A block's total depth is
+// its channel count times this single unit — the Input block is x1, so it
+// is exactly one unit thick, precisely as thick as any single slice in
+// the Conv / Pool stacks and as any separated slice below. No block (the
+// first one included) gets a thicker slab than any other slice.
+function sliceDepth(){ return Math.max(4, blockScale * 0.2); }
+function faceColor(hue, t){ if (t < 0.03) return '#232b36'; return 'hsl(' + hue + ',72%,' + (16 + t * 46) + '%)'; }
+function poly(pts, fill, stroke){
+  sctx.beginPath(); sctx.moveTo(pts[0][0], pts[0][1]);
+  for (var i = 1; i < pts.length; i++) sctx.lineTo(pts[i][0], pts[i][1]);
+  sctx.closePath();
+  if (fill){ sctx.fillStyle = fill; sctx.fill(); }
+  if (stroke){ sctx.strokeStyle = stroke; sctx.lineWidth = 1.5; sctx.stroke(); }
+}
+function drawSlab(cx, cy, faceW, faceH, depth, map, hue, reveal, hl, hlColor, unrevColor){
+  var dv = depthDir(), dx = dv[0] * depth, dy = dv[1] * depth;
+  var x0 = cx - faceW / 2, y0 = cy - faceH / 2, x1 = cx + faceW / 2, y1 = cy + faceH / 2;
+  poly([[x0 + dx, y0 + dy], [x1 + dx, y0 + dy], [x1 + dx, y1 + dy], [x0 + dx, y1 + dy]], '#11161d');
+  poly([[x0, y0], [x1, y0], [x1 + dx, y0 + dy], [x0 + dx, y0 + dy]], '#2e3949');
+  poly([[x1, y0], [x1, y1], [x1 + dx, y1 + dy], [x1 + dx, y0 + dy]], '#1a212c');
+  sctx.fillStyle = '#0c1016'; sctx.fillRect(x0, y0, faceW, faceH);
+  if (map){
+    var n = map.length, cw = faceW / n, chh = faceH / n;
+    for (var yy = 0; yy < n; yy++) for (var xx = 0; xx < n; xx++){
+      var idx = yy * n + xx, rev = (reveal == null || idx < reveal);
+      // Unrevealed cells default to a dark grid cell. A caller can pass
+      // unrevColor matching the face background instead, so the
+      // unrevealed area is one uniform solid black with no grid and no
+      // hint of what is underneath (Step 1's input block does this).
+      sctx.fillStyle = rev ? faceColor(hue, Math.max(0, Math.min(1, map[yy][xx]))) : (unrevColor || '#141a22');
+      sctx.fillRect(x0 + xx * cw + 0.5, y0 + yy * chh + 0.5, Math.max(1, cw - 1), Math.max(1, chh - 1));
+    }
+    if (hl){
+      var hx = x0 + hl.x * cw, hy = y0 + hl.y * chh;
+      sctx.fillStyle = hlColor || 'rgba(245,165,36,0.28)';
+      sctx.fillRect(hx, hy, hl.w * cw, hl.h * chh);
+      sctx.strokeStyle = '#f5a524'; sctx.lineWidth = 2; sctx.strokeRect(hx, hy, hl.w * cw, hl.h * chh);
+    }
+  }
+  sctx.strokeStyle = '#46536a'; sctx.lineWidth = 1.5; sctx.strokeRect(x0, y0, faceW, faceH);
+}
+function cellMark(cx, cy, facePx, n, gx, gy, w, h, fill, stroke){
+  var cw = facePx / n, x0 = cx - facePx / 2 + gx * cw, y0 = cy - facePx / 2 + gy * cw;
+  if (fill){ sctx.fillStyle = fill; sctx.fillRect(x0, y0, w * cw, h * cw); }
+  if (stroke){ sctx.strokeStyle = stroke; sctx.lineWidth = 2; sctx.strokeRect(x0, y0, w * cw, h * cw); }
+}
+function drawStackBlock(cx, cy, facePx, maps, hue, reveal, hl){
+  // One layer = one block: the channel slices are stacked along the depth
+  // axis, back slice first, so the block's total thickness IS the channel
+  // count. The front slice carries the scan highlight; every slice behind
+  // it peeks out along the top and right edges.
+  // The slices are NOT packed tight: each slice keeps the one uniform
+  // thickness (sliceDepth), but consecutive slices are spaced a pitch of
+  // thickness + gap apart, leaving a real dark groove between every pair.
+  // Each slice behind the front one therefore shows a sliver of its own
+  // face along the top and right edges — and because every slice carries
+  // the same reveal count, when the scan reaches the edge of a row that
+  // sliver behind is already lit at the same place, so the scan reads as
+  // going through the whole depth of the block, not just its front face.
+  var per = sliceDepth(), pitch = per * 1.6, dv = depthDir();
+  for (var i = maps.length - 1; i >= 1; i--){
+    drawSlab(cx + dv[0] * pitch * i, cy + dv[1] * pitch * i, facePx, facePx, per, maps[i], hue, reveal, null);
+  }
+  drawSlab(cx, cy, facePx, facePx, per, maps[0], hue, reveal, hl);
+}
+var ov = document.getElementById('overview'), octx = ov ? ov.getContext('2d') : null;
+function opoly(pts, fill, stroke){
+  if (!octx) return;
+  octx.beginPath(); octx.moveTo(pts[0][0], pts[0][1]);
+  for (var i = 1; i < pts.length; i++) octx.lineTo(pts[i][0], pts[i][1]);
+  octx.closePath();
+  if (fill){ octx.fillStyle = fill; octx.fill(); }
+  if (stroke){ octx.strokeStyle = stroke; octx.lineWidth = 1.5; octx.stroke(); }
+}
+function olabel(txt, x, y, col, size, mono){
+  if (!octx) return;
+  octx.fillStyle = col || '#aeb8c6';
+  octx.font = '600 ' + (size || 12) + 'px ' + (mono ? '"IBM Plex Mono", monospace' : '"IBM Plex Sans", sans-serif');
+  octx.fillText(txt, x, y);
+}
+function drawOverview(){
+  if (!octx) return;
+  octx.clearRect(0, 0, 920, 168);
+  olabel('Network blocks flow left to right.', 18, 20, '#8b95a5', 12);
+  var layers = [
+    { name: 'Input', dims: '28\u00D728\u00D71', fw: 62, fh: 62, dep: 6, hue: 174 },
+    { name: 'Conv 1', dims: '28\u00D728\u00D74', fw: 62, fh: 62, dep: 24, hue: 174 },
+    { name: 'Pool 1', dims: '14\u00D714\u00D74', fw: 44, fh: 44, dep: 24, hue: 174 },
+    { name: 'Conv 2', dims: '14\u00D714\u00D78', fw: 44, fh: 44, dep: 48, hue: 28 },
+    { name: 'Pool 2', dims: '7\u00D77\u00D78', fw: 28, fh: 28, dep: 48, hue: 28 },
+    { name: 'Flatten', dims: '392\u00D71', fw: 88, fh: 13, dep: 6, hue: 28 },
+    { name: 'Dense', dims: '392\u219264\u219210', fw: 54, fh: 48, dep: 12, hue: 28 },
+    { name: 'Output', dims: '10 scores', fw: 30, fh: 46, dep: 15, hue: 174 }
+  ];
+  var active = [0, 1, 2, 3, 4, 5, 6, 7][step];
+  // THE CHAIN LAGS ONE STEP BEHIND: a block lights up only once the step
+  // below has FULLY finished. Blocks before the current one are lit; the
+  // block whose step is running right now stays dark and textureless, and
+  // lights only in that step's final beat (revealP reaches 1) — or once
+  // the walkthrough has moved past it. Nothing up here runs ahead.
+  var litOv = [];
+  for (var li = 0; li < layers.length; li++) litOv.push(li < active || (li === active && revealP >= 1));
+  var xs = [58, 164, 270, 376, 482, 594, 716, 836], cy = 82;
+  var dv = depthDir();
+  for (var i = 0; i < layers.length; i++){
+    var L = layers[i], cx = xs[i];
+    var dx = dv[0] * L.dep, dy = dv[1] * L.dep;
+    var x0 = cx - L.fw / 2, y0 = cy - L.fh / 2, x1 = cx + L.fw / 2, y1 = cy + L.fh / 2;
+    var on = litOv[i];
+    // Unlit blocks — the one currently running and everything after it —
+    // stay dimmed silhouettes: no face texture, no scores, no fan motif,
+    // so the chain never gives away what a layer will say before its step
+    // below has completely played out.
+    var future = !on;
+    octx.save();
+    if (future) octx.globalAlpha = (i === active) ? 0.45 : 0.15;
+    opoly([[x0 + dx, y0 + dy], [x1 + dx, y0 + dy], [x1 + dx, y1 + dy], [x0 + dx, y1 + dy]], '#11161d');
+    opoly([[x0, y0], [x1, y0], [x1 + dx, y0 + dy], [x0 + dx, y0 + dy]], on ? '#3d5a52' : '#2e3949');
+    opoly([[x1, y0], [x1, y1], [x1 + dx, y1 + dy], [x1 + dx, y0 + dy]], on ? '#274b43' : '#1a212c');
+    // front-face texture: a hint of the real activations for spatial layers
+    var tex = null;
+    if (P && !future){
+      if (i === 0) tex = P.input; else if (i === 1) tex = P.conv1[0]; else if (i === 2) tex = P.pool1[0];
+      else if (i === 3) tex = P.conv2[0]; else if (i === 4) tex = P.pool2[0];
+    }
+    octx.fillStyle = '#0c1016'; octx.fillRect(x0, y0, L.fw, L.fh);
+    if (tex){
+      var n = tex.length, cw = L.fw / n, chh = L.fh / n;
+      for (var yy = 0; yy < n; yy++) for (var xx = 0; xx < n; xx++){
+        octx.fillStyle = faceColor(L.hue, Math.max(0, Math.min(1, tex[yy][xx])));
+        octx.fillRect(x0 + xx * cw + 0.4, y0 + yy * chh + 0.4, Math.max(1, cw - 0.8), Math.max(1, chh - 0.8));
+      }
+    } else if (i === 5 && P && !future){
+      var seg = L.fw / 49;
+      for (var s2 = 0; s2 < 49; s2++){ octx.fillStyle = faceColor(28, Math.max(0, Math.min(1, P.flat[s2 * 8] || 0))); octx.fillRect(x0 + s2 * seg + 0.4, y0 + 1, Math.max(1, seg - 0.8), L.fh - 2); }
+    } else if (i === 6 && !future){
+      // Dense block motif: TWO layers, matching the NN stage below — the
+      // input edge feeds a middle column of hidden neurons, and the hidden
+      // column feeds the outputs on the right edge. Not one direct fan.
+      var hidN = 8, outN = 10;
+      var ix6 = x0 + 3, hx6 = cx, ox6 = x1 - 3;
+      octx.strokeStyle = on ? 'rgba(245,165,36,0.5)' : '#5c6a7d'; octx.lineWidth = 0.7;
+      for (var h1 = 0; h1 < hidN; h1++){
+        var hy1 = y0 + (h1 + 0.5) * L.fh / hidN;
+        octx.beginPath(); octx.moveTo(ix6, cy - L.fh * 0.24); octx.lineTo(hx6, hy1); octx.stroke();
+        octx.beginPath(); octx.moveTo(ix6, cy); octx.lineTo(hx6, hy1); octx.stroke();
+        octx.beginPath(); octx.moveTo(ix6, cy + L.fh * 0.24); octx.lineTo(hx6, hy1); octx.stroke();
+        for (var o1 = 0; o1 < outN; o1 += 3){ octx.beginPath(); octx.moveTo(hx6, hy1); octx.lineTo(ox6, y0 + (o1 + 0.5) * L.fh / outN); octx.stroke(); }
+      }
+      octx.fillStyle = '#8b95a5';
+      for (var i6 = 0; i6 < 5; i6++){ octx.beginPath(); octx.arc(ix6, y0 + (i6 + 0.5) * L.fh / 5, 1.2, 0, 7); octx.fill(); }
+      octx.fillStyle = on ? '#f5a524' : '#8b95a5';
+      for (var h2 = 0; h2 < hidN; h2++){ octx.beginPath(); octx.arc(hx6, y0 + (h2 + 0.5) * L.fh / hidN, 1.8, 0, 7); octx.fill(); }
+      octx.fillStyle = on ? '#2dd4bf' : '#8b95a5';
+      for (var o2 = 0; o2 < outN; o2++){ octx.beginPath(); octx.arc(ox6, y0 + (o2 + 0.5) * L.fh / outN, 1.2, 0, 7); octx.fill(); }
+    } else if (i === 7 && P && P.probs && !future){
+      var rh = L.fh / 10;
+      for (var d2 = 0; d2 < 10; d2++){ octx.fillStyle = d2 === P.pred ? '#2dd4bf' : '#39424f'; octx.fillRect(x0 + 2, y0 + d2 * rh + 0.6, (L.fw - 4) * Math.max(0.12, P.probs[d2]), Math.max(1, rh - 1.2)); }
+    }
+    octx.strokeStyle = on ? '#2dd4bf' : '#46536a'; octx.lineWidth = on ? 2.4 : 1.4; octx.strokeRect(x0, y0, L.fw, L.fh);
+    olabel(L.name, cx - L.fw / 2, 138, on ? '#2dd4bf' : '#eceef2', 12);
+    olabel(L.dims, cx - L.fw / 2, 154, '#8b95a5', 10.5, true);
+    octx.restore();
+    if (i < layers.length - 1){
+      // The arrow into a not-yet-reached block stays dim too — the data
+      // has not flowed there yet.
+      octx.save();
+      if (!litOv[i + 1]) octx.globalAlpha = 0.2;
+      var ax0 = xs[i] + L.fw / 2 + L.dep * 0.8 + 6, ax1 = xs[i + 1] - layers[i + 1].fw / 2 - 8;
+      octx.strokeStyle = '#5c6a7d'; octx.lineWidth = 1.6;
+      octx.beginPath(); octx.moveTo(ax0, cy); octx.lineTo(ax1, cy); octx.stroke();
+      opoly([[ax1, cy], [ax1 - 7, cy - 4], [ax1 - 7, cy + 4]], '#5c6a7d');
+      octx.restore();
+    }
+  }
+  // travelling data pulse along the chain — it only travels as far as the
+  // last LIT block, so it never runs ahead of the step below either
+  var lastLit = -1;
+  for (var lp = 0; lp < layers.length; lp++) if (litOv[lp]) lastLit = lp;
+  var pxEnd = lastLit >= 0 ? xs[lastLit] + layers[lastLit].fw / 2 + layers[lastLit].dep + 14 : xs[0] - layers[0].fw / 2 - 6;
+  var px = 30 + ((animElapsed * 90) % Math.max(50, pxEnd - 30));
+  octx.fillStyle = '#f5a524';
+  octx.beginPath(); octx.arc(px, cy, 3.4, 0, 7); octx.fill();
+}
+function drawColumn(x, baseY, w, depth, h, top, front, side){
+  var dx = depth * 0.55, dy = depth * 0.32;
+  poly([[x, baseY - h], [x + w, baseY - h], [x + w, baseY], [x, baseY]], front);
+  poly([[x + w, baseY - h], [x + w + dx, baseY - h - dy], [x + w + dx, baseY - dy], [x + w, baseY]], side);
+  poly([[x, baseY - h], [x + dx, baseY - h - dy], [x + w + dx, baseY - h - dy], [x + w, baseY - h]], top);
+}
+function label(txt, x, y, col, size){ sctx.fillStyle = col || '#aeb8c6'; sctx.font = '600 ' + (size || 14) + 'px "IBM Plex Sans"'; sctx.fillText(txt, x, y); }
+function clearStage(){ sctx.clearRect(0, 0, W, H); sctx.fillStyle = '#05070a'; sctx.fillRect(0, 0, W, H); }
+
+// Per-step animation durations (ms at 1x speed). Autoplay advances only when a
+// step's animation has fully finished, plus a short hold on the completed frame.
+// Conv 1 (index 1) is ONE quick sweep only — 4.8s for a single pass of the
+// window over all 784 positions, all 4 kernels at once. There is no second
+// Conv 1 step any more: the old extra step that re-filled the four slices
+// one after another was removed, so Conv 1 no longer drags.
+// Step 7 (index 6, the fully connected NN) is still the longest step, so its
+// wiring, signal flow and totalling unfold slowly and calmly instead of
+// hurrying on to the verdict — but its total was cut by a third (19.8s ->
+// 13.2s). The signal stream DRAINS at the end: no new dots launch after
+// ~5.9s, every dot already in flight finishes its whole two-hop journey,
+// and the last one lands by ~8.7s — only then does the winner light up
+// (~8.9s), and the completed frame — winning neuron lit, all ten raw
+// scores shown — holds for the remaining ~4s before autoplay moves on
+// (or the idle loop restarts), so the result can actually be read.
+// Flatten (index 5) runs 9.8s: its eight maps are read one at a time and
+// each map's 49 values need about a second to travel into the strip, so
+// the unfolding stays watchable instead of blurring past.
+var STEP_DUR = [5200, 4800, 7200, 8200, 7200, 9800, 13200, 5600];
+var animElapsed = 0; // seconds of animation time on the current step (scaled by speed)
+var animP = 0;       // position inside the step's cycle, 0..1
+var revealP = 0;     // reveal progress 0..1 — reaches 1 before the cycle ends, then holds (earlier on the NN step, for a longer dwell — see animLoop)
+function clamp01(v){ return Math.max(0, Math.min(1, v)); }
+function blockMax(map, bx, by){ // position of the max inside the 2x2 block at (bx,by)
+  var best = -1, mx = 0, my = 0;
+  for (var dy = 0; dy < 2; dy++) for (var dx = 0; dx < 2; dx++){ var v = map[by * 2 + dy][bx * 2 + dx]; if (v > best){ best = v; mx = dx; my = dy; } }
+  return { x: mx, y: my, v: best };
+}
+function render(step){
+  if (!P) runPipeline();
+  clearStage();
+  drawOverview();
+  if (step === 0){
+    // STEP 1 — REVEAL-AS-YOU-SCAN, nothing shown up front. The input
+    // block starts COMPLETELY black: every cell ahead of the scan is
+    // painted the exact face-background colour, so there is no grid,
+    // no ghost and no outline of the digit anywhere on the face. A
+    // short black lead-in at the start of each cycle (revealP < 0.07)
+    // makes that black start unmistakable. As the amber scan window
+    // sweeps row by row, only the cells it has already passed light
+    // up — with the user's real digit values — and cells it has not
+    // reached yet stay solid black. The digit is never displayed
+    // whole and then scanned over: it appears for the first time
+    // exactly where, and exactly when, the scan passes.
+    var idle0 = (typeof started !== 'undefined' && !started);
+    var rp0 = idle0 ? 0 : clamp01((revealP - 0.07) / 0.93);
+    var idx0 = Math.floor(rp0 * 784);
+    var sx0 = idx0 % 28, sy0 = Math.floor(idx0 / 28);
+    if (!idle0) sndScanProgress(0, sy0, 28, idx0 >= 784);
+    label('Input block 28 × 28 × 1', 196, 52, '#eceef2', 14);
+    var winX = Math.max(0, Math.min(25, sx0 - 1)), winY = Math.max(0, Math.min(25, sy0 - 1));
+    drawSlab(460, 232, 292, 292, sliceDepth(), P.input, 174, idx0, (!idle0 && idx0 < 784) ? { x: winX, y: winY, w: 3, h: 3 } : null, null, '#0c1016');
+    if (!idle0 && idx0 < 784){
+      // Scan head: a full-width amber band on the row being read, with
+      // a bright leading edge at the frontier between revealed (above /
+      // left) and still-black (below / right) — so the eye can see the
+      // reveal happen at the window, not somewhere behind it.
+      var cw0 = 292 / 28, fx0 = 460 - 146, fy0 = 232 - 146;
+      sctx.fillStyle = 'rgba(245,165,36,0.13)';
+      sctx.fillRect(fx0, fy0 + sy0 * cw0, 292, cw0);
+      sctx.fillStyle = '#f5a524';
+      sctx.fillRect(fx0 + sx0 * cw0, fy0 + sy0 * cw0, Math.max(2, cw0), cw0);
+      sctx.fillRect(fx0, fy0 + (sy0 + 1) * cw0 - 1, Math.max(0, sx0 * cw0), 2);
+    }
+    label(idle0
+      ? 'Draw a digit then press Run.'
+      : idx0 >= 784
+      ? 'Scan complete. All 784 cells read.'
+      : 'Scanning. ' + Math.min(784, idx0) + ' / 784 cells (' + Math.round(rp0 * 100) + '%)', 168, 452, '#f5a524', 13);
+    label('The scan reveals your ink as it passes.', 130, 480, '#8b95a5', 13.5);
+    label('', 130, 504, '#8b95a5', 13);
+  } else if (step === 1){
+    label('INPUT BLOCK 28\u00D728\u00D71', 60, 62);
+    drawSlab(178, 182, 168, 168, sliceDepth(), P.input, 174, null, null);
+    var n = 28, total = n * n, idx = Math.min(total - 1, Math.floor(revealP * total)), sx = idx % n, sy = Math.floor(idx / n);
+    sndScanProgress(1, sy, 28, revealP >= 1);
+    cellMark(178, 182, 168, 28, Math.max(0, sx - 1), Math.max(0, sy - 1), 3, 3, 'rgba(245,165,36,0.16)', '#f5a524');
+    label('3 \u00D7 3 kernel window on the face', 60, 292, '#f5a524', 12.5);
+    label('\u2192', 292, 195, '#eceef2', 28);
+    label('CONV 1 BLOCK 28 × 28 × 4', 400, 62);
+    drawStackBlock(560, 182, 196, P.conv1, 174, revealP >= 1 ? total : idx + 1, { x: sx, y: sy, w: 1, h: 1 });
+    label('All four kernels scan together.', 400, 300, '#8b95a5', 12.5);
+    label('', 400, 320, '#8b95a5', 12.5);
+    P.conv1.forEach(function(m, i){
+      var ox = 128 + i * 224;
+      label('SLICE ' + (i + 1) + ' · ' + K1[i].name, ox - 62, 386, '#eceef2', 12);
+      drawSlab(ox, 442, 96, 96, sliceDepth(), m, 174, revealP >= 1 ? total : idx + 1, { x: sx, y: sy, w: 1, h: 1 });
+    });
+    label('Scanning: row ' + (sy + 1) + ', column ' + (sx + 1) + ' · ' + Math.min(total, idx + 1) + ' / 784 positions \u00D7 4 kernels (' + Math.round(revealP * 100) + '%)', 40, 528, '#f5a524', 12.5);
+  } else if (step === 2){
+    label('POOL 1 · 28 → 14', 60, 40, '#8b95a5', 13.5);
+    label('BEFORE · Conv 1 block 28 × 28 × 4', 60, 72);
+    drawStackBlock(215, 180, 180, P.conv1, 174, null, null);
+    var cyc = Math.min(195, Math.floor(revealP * 196)), px = (cyc % 14), py = Math.floor(cyc / 14);
+    sndScanProgress(2, py, 14, revealP >= 1);
+    var bm = blockMax(P.conv1[0], px, py);
+    cellMark(215, 180, 180, 28, px * 2, py * 2, 2, 2, 'rgba(245,165,36,0.16)', '#f5a524');
+    cellMark(215, 180, 180, 28, px * 2 + bm.x, py * 2 + bm.y, 1, 1, 'rgba(45,212,191,0.30)', '#2dd4bf');
+    var bv = [P.conv1[0][py * 2][px * 2], P.conv1[0][py * 2][px * 2 + 1], P.conv1[0][py * 2 + 1][px * 2], P.conv1[0][py * 2 + 1][px * 2 + 1]];
+    label('2 \u00D7 2 patch (' + px + ', ' + py + '): ' + bv.map(function(v){ return v.toFixed(2); }).join(' \u00B7 ') + '  \u2192  max ' + bm.v.toFixed(2) + ' (teal) survives', 60, 306, '#f5a524', 12.5);
+    label('\u2192', 428, 195, '#eceef2', 30);
+    var rc3 = revealP >= 1 ? 196 : cyc + 1;
+    label('AFTER · Pool 1 block 14 × 14 × 4', 520, 72);
+    drawStackBlock(640, 180, 150, P.pool1, 174, rc3, { x: px, y: py, w: 1, h: 1 });
+    label('Pooled face filling: ' + rc3 + ' / 196 cells per slice (' + Math.round(rc3 / 196 * 100) + '%)', 520, 306, '#f5a524', 12.5);
+    label('All four slices pool together.', 60, 356, '#eceef2', 13);
+    P.pool1.forEach(function(m, i){ var ox = 130 + i * 225;
+      label('Slice ' + (i + 1) + ' · ' + K1[i].name, ox - 62, 388, '#eceef2', 12);
+      drawSlab(ox, 442, 88, 88, sliceDepth(), m, 174, rc3, { x: px, y: py, w: 1, h: 1 }); });
+  } else if (step === 3){
+    // CONV 2 — a real scanning animation, exactly like Conv 1's (step 1):
+    // an amber 3 x 3 kernel window sweeps the Pool 1 block cell by cell,
+    // and ALL EIGHT Conv 2 slices fill in at the SAME scan position at
+    // the SAME time — one window position, eight maps at once. (The old
+    // version only filled the eight separated slices one after another
+    // with a faint full-face tint and no window on any input, so it read
+    // as "no animation" next to Conv 1's sweep.)
+    label('POOL 1 BLOCK 14 × 14 × 4', 60, 62);
+    drawStackBlock(185, 182, 160, P.pool1, 174, null, null);
+    var n4 = 14, total4 = n4 * n4, idx4 = Math.min(total4 - 1, Math.floor(revealP * total4)), sx4 = idx4 % n4, sy4 = Math.floor(idx4 / n4);
+    sndScanProgress(3, sy4, 14, revealP >= 1);
+    var wx4 = Math.max(0, Math.min(n4 - 3, sx4 - 1)), wy4 = Math.max(0, Math.min(n4 - 3, sy4 - 1));
+    cellMark(185, 182, 160, 14, wx4, wy4, 3, 3, 'rgba(245,165,36,0.16)', '#f5a524');
+    label('Kernel window reads all 4 slices.', 60, 292, '#f5a524', 12.5);
+    label('\u2192', 368, 195, '#eceef2', 28);
+    label('CONV 2 BLOCK 14 × 14 × 8', 420, 62);
+    drawStackBlock(600, 182, 176, P.conv2, 28, revealP >= 1 ? total4 : idx4 + 1, { x: sx4, y: sy4, w: 1, h: 1 });
+    label('All eight kernels scan together.', 420, 300, '#8b95a5', 12.5);
+    label('', 420, 320, '#8b95a5', 12.5);
+    P.conv2.forEach(function(m, i){
+      var ox = 70 + i * 110;
+      label('SLICE ' + (i + 1), ox - 22, 386, '#eceef2', 11.5);
+      drawSlab(ox, 442, 72, 72, sliceDepth(), m, 28, revealP >= 1 ? total4 : idx4 + 1, { x: sx4, y: sy4, w: 1, h: 1 });
+    });
+    label('Scanning: row ' + (sy4 + 1) + ', column ' + (sx4 + 1) + ' · ' + Math.min(total4, idx4 + 1) + ' / 196 positions \u00D7 8 kernels (' + Math.round(revealP * 100) + '%)', 40, 528, '#f5a524', 12);
+  } else if (step === 4){
+    label('POOL 2 · 14 → 7', 60, 40, '#8b95a5', 13.5);
+    var c5 = Math.min(48, Math.floor(revealP * 49)), qx = c5 % 7, qy = Math.floor(c5 / 7);
+    sndScanProgress(4, qy, 7, revealP >= 1);
+    var bm5 = blockMax(P.conv2[0], qx, qy);
+    label('CONV 2 BLOCK (14 \u00D7 14 \u00D7 8)', 60, 72);
+    drawStackBlock(215, 168, 168, P.conv2, 28, null, null);
+    cellMark(215, 168, 168, 14, qx * 2, qy * 2, 2, 2, 'rgba(245,165,36,0.16)', '#f5a524');
+    cellMark(215, 168, 168, 14, qx * 2 + bm5.x, qy * 2 + bm5.y, 1, 1, 'rgba(45,212,191,0.30)', '#2dd4bf');
+    label('\u2192', 428, 175, '#eceef2', 30);
+    var rc5 = revealP >= 1 ? 49 : c5 + 1;
+    label('POOL 2 BLOCK 7 × 7 × 8', 520, 72);
+    drawStackBlock(630, 168, 128, P.pool2, 28, rc5, { x: qx, y: qy, w: 1, h: 1 });
+    var bv5 = [P.conv2[0][qy * 2][qx * 2], P.conv2[0][qy * 2][qx * 2 + 1], P.conv2[0][qy * 2 + 1][qx * 2], P.conv2[0][qy * 2 + 1][qx * 2 + 1]];
+    label('Patch (' + qx + ', ' + qy + '): ' + bv5.map(function(v){ return v.toFixed(2); }).join(' \u00B7 ') + '  \u2192  max ' + bm5.v.toFixed(2), 60, 268, '#8b95a5', 12.5);
+    label('Pooled face filling: ' + rc5 + ' / 49 cells per slice (' + Math.round(rc5 / 49 * 100) + '%)', 520, 268, '#f5a524', 12.5);
+    label('All eight slices pool together.', 60, 312, '#eceef2', 13);
+    P.pool2.forEach(function(m, i){ var ox = 82 + i * 108;
+      drawSlab(ox, 388, 62, 62, sliceDepth(), m, 28, rc5, { x: qx, y: qy, w: 1, h: 1 });
+      label('Slice ' + (i + 1), ox - 20, 436, '#8b95a5', 11.5); });
+    label('Each slice is now 7 × 7.', 60, 486, '#8b95a5', 13);
+  } else if (step === 5){
+    // FLATTEN — a real unfolding, not a fade. The Pool 2 block is shown
+    // separated into its eight 7 x 7 maps. The maps are read ONE AT A
+    // TIME, in order, each one cell by cell in row order. Every value
+    // visibly leaves its cell as a small numbered chip, flies down to
+    // the strip, and lands in its own slot — so the 392 strip is seen
+    // being built value by value, segment by segment, in exactly the
+    // order P.flat holds them (map by map, row by row). A map whose 49
+    // values have all landed sits emptied and dimmed; the map being
+    // read is outlined in amber; maps still waiting stay fully lit.
+    var perF = 392, totF = revealP * perF;
+    var landedF = Math.min(perF, Math.floor(totF));
+    var doneF = revealP >= 1;
+    var curF = doneF ? perF - 1 : landedF; // index of the value in flight
+    var fracF = doneF ? 1 : (totF - Math.floor(totF));
+    var curSliceF = Math.floor(curF / 49), curPosF = curF % 49;
+    var curRowF = Math.floor(curPosF / 7), curColF = curPosF % 7;
+    sndScanProgress(5, curSliceF, 8, doneF);
+    label('FLATTEN · 7 \u00D7 7 \u00D7 8 \u2192 392', 60, 44, '#8b95a5', 13.5);
+    label('The Pool 2 block, separated into its eight maps. Each map is read in turn.', 60, 66, '#eceef2', 13);
+    // --- the eight source maps in a row ---
+    var mapPx = 84, cellPx = mapPx / 7, mapTop = 116, mapGapF = (920 - 120 - 8 * mapPx) / 7;
+    var mapX = function(i){ return 60 + i * (mapPx + mapGapF); };
+    for (var mi = 0; mi < 8; mi++){
+      var mxF = mapX(mi), mapDone = doneF || mi < curSliceF, mapActive = !doneF && mi === curSliceF;
+      label('Map ' + (mi + 1), mxF, 104, mapActive ? '#f5a524' : (mapDone ? '#2dd4bf' : '#eceef2'), 12);
+      sctx.fillStyle = '#0c1016'; sctx.fillRect(mxF, mapTop, mapPx, mapPx);
+      for (var ry = 0; ry < 7; ry++) for (var cx2 = 0; cx2 < 7; cx2++){
+        var gi = mi * 49 + ry * 7 + cx2, vv = Math.max(0, Math.min(1, P.pool2[mi][ry][cx2]));
+        // A value already in the strip leaves its cell emptied and dark;
+        // values still waiting keep their real colour.
+        sctx.fillStyle = (gi < landedF || doneF) ? '#1a212c' : faceColor(28, vv);
+        sctx.fillRect(mxF + cx2 * cellPx + 0.5, mapTop + ry * cellPx + 0.5, Math.max(1, cellPx - 1), Math.max(1, cellPx - 1));
+      }
+      if (mapActive){
+        sctx.fillStyle = 'rgba(245,165,36,0.35)';
+        sctx.fillRect(mxF + curColF * cellPx, mapTop + curRowF * cellPx, cellPx, cellPx);
+        sctx.strokeStyle = '#f5a524'; sctx.lineWidth = 2;
+        sctx.strokeRect(mxF + curColF * cellPx, mapTop + curRowF * cellPx, cellPx, cellPx);
+      }
+      sctx.strokeStyle = mapActive ? '#f5a524' : (mapDone ? '#2dd4bf' : '#46536a'); sctx.lineWidth = mapActive ? 2.2 : 1.4;
+      sctx.strokeRect(mxF, mapTop, mapPx, mapPx);
+      label(mapDone ? 'in the strip' : (mapActive ? 'reading now' : 'waiting'), mxF, mapTop + mapPx + 20, mapActive ? '#f5a524' : '#8b95a5', 11);
+    }
+    // --- the 392 strip ---
+    var stripX = 60, stripW = 800, stripTop = 292, stripH = 58, segWF = stripW / perF;
+    label('THE 392 STRIP · one slot per value, in order', 60, 268, '#eceef2', 12.5);
+    var dvv = depthDir(), ddx = dvv[0] * 14, ddy = dvv[1] * 14;
+    poly([[stripX, stripTop], [stripX + stripW, stripTop], [stripX + stripW + ddx, stripTop + ddy], [stripX + ddx, stripTop + ddy]], '#2e3949');
+    poly([[stripX + stripW, stripTop], [stripX + stripW, stripTop + stripH], [stripX + stripW + ddx, stripTop + stripH + ddy], [stripX + stripW + ddx, stripTop + ddy]], '#1a212c');
+    sctx.fillStyle = '#0c1016'; sctx.fillRect(stripX, stripTop, stripW, stripH);
+    for (var si2 = 0; si2 < perF; si2++){
+      if (si2 < landedF) sctx.fillStyle = faceColor(28, Math.max(0, Math.min(1, P.flat[si2])));
+      else if (si2 === curF && !doneF) sctx.fillStyle = 'rgba(245,165,36,0.55)';
+      else sctx.fillStyle = '#141a22';
+      sctx.fillRect(stripX + si2 * segWF + 0.3, stripTop + 3, Math.max(0.8, segWF - 0.6), stripH - 6);
+    }
+    sctx.strokeStyle = '#46536a'; sctx.lineWidth = 1.5; sctx.strokeRect(stripX, stripTop, stripW, stripH);
+    // Segment dividers: each map owns one 49-slot segment of the strip.
+    sctx.strokeStyle = 'rgba(236,238,242,0.35)'; sctx.lineWidth = 1;
+    for (var sg = 1; sg < 8; sg++){ var sxg = stripX + sg * 49 * segWF; sctx.beginPath(); sctx.moveTo(sxg, stripTop); sctx.lineTo(sxg, stripTop + stripH); sctx.stroke(); }
+    for (var sg2 = 0; sg2 < 8; sg2++){
+      label('Map ' + (sg2 + 1), stripX + sg2 * 49 * segWF + 26, stripTop + stripH + 20, (sg2 === curSliceF && !doneF) ? '#f5a524' : '#8b95a5', 11);
+      label(String(sg2 * 49 + 1), stripX + sg2 * 49 * segWF + 2, stripTop + stripH + 36, '#66707f', 10.5);
+    }
+    label('392', stripX + stripW - 22, stripTop + stripH + 36, '#66707f', 10.5);
+    // --- the value in flight: a numbered chip from its cell to its slot ---
+    if (!doneF){
+      var srcX = mapX(curSliceF) + curColF * cellPx + cellPx / 2, srcY = mapTop + curRowF * cellPx + cellPx / 2;
+      var dstX = stripX + curF * segWF + segWF / 2, dstY = stripTop + stripH / 2;
+      var eF = fracF * fracF * (3 - 2 * fracF);
+      var flyX = srcX + (dstX - srcX) * eF, flyY = srcY + (dstY - srcY) * eF - Math.sin(fracF * Math.PI) * 30;
+      sctx.strokeStyle = 'rgba(245,165,36,0.30)'; sctx.lineWidth = 1.2;
+      sctx.beginPath(); sctx.moveTo(srcX, srcY); sctx.lineTo(dstX, dstY); sctx.stroke();
+      sctx.fillStyle = '#f5a524'; sctx.fillRect(flyX - 23, flyY - 12, 46, 24);
+      sctx.fillStyle = '#1a1206'; sctx.font = '700 12.5px "IBM Plex Mono", monospace';
+      var valTxt = (P.flat[curF] || 0).toFixed(2);
+      sctx.fillText(valTxt, flyX - valTxt.length * 3.7, flyY + 4.5);
+    }
+    // --- readout: exactly where the current value came from and went ---
+    if (doneF){
+      label('Complete. All 392 values are in the strip, in order.', 60, 440, '#2dd4bf', 14);
+      label('Map 1 fills slots 1 to 49. Map 8 fills slots 344 to 392.', 60, 468, '#8b95a5', 13);
+    } else {
+      label('Map ' + (curSliceF + 1) + ' of 8 · row ' + (curRowF + 1) + ', column ' + (curColF + 1) + ' · value ' + (P.flat[curF] || 0).toFixed(2) + ' \u2192 slot ' + (curF + 1) + ' of 392', 60, 440, '#f5a524', 13.5);
+      label(landedF + ' / 392 values placed (' + Math.round(revealP * 100) + '%). Each value keeps its place from its map.', 60, 468, '#8b95a5', 13);
+    }
+    label('The fully connected layer reads this strip next.', 60, 496, '#8b95a5', 13);
+  } else if (step === 6){
+    // FULLY CONNECTED (dense) layers, TWO hops: the 392 flattened numbers
+    // fan out to a hidden layer of 64 neurons, which fans out again to the
+    // 10 output neurons. Both layers run TOGETHER: each signal makes one
+    // unbroken journey — strip, straight through a hidden neuron without
+    // pausing, and on into an output — one continuous stream, one go.
+    label('FULLY CONNECTED · 392 inputs · 64 hidden · 10 outputs', 60, 44, '#8b95a5', 13.5);
+    label('THE 392 NUMBERS', 60, 76, '#eceef2', 13);
+    label('HIDDEN LAYER \u00B7 64 NEURONS', 356, 76, '#eceef2', 13);
+    label('10 OUTPUT NEURONS', 668, 76, '#eceef2', 13);
+    var stripX = 96, stripY0 = 96, stripY1 = 468, stripH = stripY1 - stripY0;
+    var neuronX = 786;
+    var neuronY7 = function(d){ return stripY0 + (d + 0.5) * (stripH / 10); };
+    // The hidden layer: 64 neurons in a column between the strip and the
+    // outputs, so the signal visibly travels in two hops.
+    var NHID = 64, hidX = 452;
+    var hidY = function(j){ return stripY0 + (j + 0.5) * (stripH / NHID); };
+    // Both fans are sampled so individual wires stay readable (the real
+    // layers wire everything: 392 x 64 hop 1, 64 x 10 hop 2).
+    var FSRC = [];
+    for (var fi = 0; fi < 392; fi += 13) FSRC.push(fi); // 31 strip sources
+    var HSRC = [];
+    for (var fh = 0; fh < NHID; fh += 2) HSRC.push(fh); // 32 hidden sources
+    var totalLines = FSRC.length * HSRC.length + HSRC.length * 10;
+    var predN = (P.probs && P.ink >= 8) ? P.pred : -1;
+    // NO SPOILERS: until every neuron has finished totalling its weighted
+    // sum (decided), nothing on this stage knows who wins — every wire,
+    // pulse and neuron is drawn in the same neutral slate. Only in the
+    // final beat does the winning neuron turn teal and get its halo.
+    var decided = revealP >= 0.97;
+    // Vote finished — the winner is about to light up: play the chime
+    // once per cycle (re-armed when the cycle restarts).
+    if (decided && !Snd.nnWinnerPlayed){ Snd.nnWinnerPlayed = true; sndWinnerChime(); }
+    if (revealP < 0.5) Snd.nnWinnerPlayed = false;
+    // Stable per-wire pseudo-random values (same wire, same value every
+    // frame) — used to break up every regularity below: which wires light
+    // first, how strong each wire is, how fast its pulses travel.
+    var hash7 = function(n){ var x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+    // A wire's strength: how much signal it really carries here = the
+    // source row's actual flattened value x that connection's weight
+    // magnitude (a stable per-wire value standing in for the learned
+    // weight). Brightness, speed and pulse density all follow this.
+    // Each hidden neuron's activation for THIS drawing: its ReLU'd weighted
+    // sum over the real flattened values, with stable hash weights standing
+    // in for the learned ones. Most units stay dark, a few light up, and
+    // the pattern changes with the digit — like a real hidden layer.
+    var HV = [];
+    for (var hj = 0; hj < NHID; hj++){
+      var hs = 0, hw = 0;
+      for (var hk = 0; hk < 392; hk += 8){ var hwv = hash7(hj * 7919 + hk * 131 + 7) * 2 - 1; hs += (P.flat[hk] || 0) * hwv; hw += Math.abs(hwv); }
+      HV.push(clamp01(hw > 0 ? (hs / hw) * 3.2 : 0));
+    }
+    // Wire strengths per hop: hop 1 = strip value x weight, hop 2 = hidden
+    // activation x weight. Brightness, speed and pulse density follow.
+    var wireA = function(si, j){ var a = Math.max(0, Math.min(1, P.flat[FSRC[si]] || 0)); return a * (0.25 + 0.75 * hash7(si * 131 + j * 197 + 17)); };
+    var wireB = function(hj2, d){ return HV[hj2] * (0.25 + 0.75 * hash7(hj2 * 149 + d * 211 + 29)); };
+    var litCount = 0;
+    // HOP 1 wires (strip -> hidden): light in scattered, hash-shuffled
+    // order early on, brightness varying with wire strength.
+    for (var qj = 0; qj < HSRC.length; qj++){
+      for (var qs = 0; qs < FSRC.length; qs++){
+        var syq = stripY0 + (FSRC[qs] + 0.5) * stripH / 392;
+        var litA = hash7(HSRC[qj] * 977 + qs * 61 + 5) < clamp01(revealP / 0.16);
+        if (litA) litCount++;
+        sctx.strokeStyle = litA ? 'rgba(148,163,184,' + (0.08 + 0.26 * wireA(qs, HSRC[qj])).toFixed(3) + ')' : 'rgba(70,83,106,0.13)';
+        sctx.lineWidth = 1;
+        sctx.beginPath(); sctx.moveTo(stripX + 26, syq); sctx.lineTo(hidX - 5, hidY(HSRC[qj])); sctx.stroke();
+      }
+    }
+    // HOP 2 wires (hidden -> outputs): light together with hop 1, from the
+    // very start — both layers are live at once. After `decided`, the winner's incoming wires turn teal and
+    // the rest fade — never before.
+    for (var qd = 0; qd < 10; qd++){
+      for (var qh = 0; qh < HSRC.length; qh++){
+        var litB = hash7(qd * 977 + HSRC[qh] * 61 + 5) < clamp01(revealP / 0.12);
+        if (litB) litCount++;
+        if (decided && predN >= 0) sctx.strokeStyle = qd === predN ? 'rgba(45,212,191,' + (0.18 + 0.38 * wireB(HSRC[qh], qd)).toFixed(3) + ')' : 'rgba(100,116,139,0.10)';
+        else sctx.strokeStyle = litB ? 'rgba(148,163,184,' + (0.08 + 0.26 * wireB(HSRC[qh], qd)).toFixed(3) + ')' : 'rgba(70,83,106,0.13)';
+        sctx.lineWidth = 1;
+        sctx.beginPath(); sctx.moveTo(hidX + 5, hidY(HSRC[qh])); sctx.lineTo(neuronX - 19, neuronY7(qd)); sctx.stroke();
+      }
+    }
+    // Signal flow — POINT-TO-POINT straight-line transfer through BOTH
+    // layers at once. No arcs, no curves, no comet trails: every signal
+    // is a single clean dot that travels in a STRAIGHT line from one
+    // input point directly to one hidden neuron, then in a STRAIGHT
+    // line from that hidden neuron directly to one output neuron —
+    // exactly along the two wire segments drawn above. At any moment
+    // some dots are on hop 1 and others are already on hop 2: the two
+    // layers transfer together, one go, start to finish.
+    //  - Each dot's route is chosen by what the network really carries:
+    //    bright strip rows emit often, hidden neurons are picked in
+    //    proportion to their activation, and outputs in proportion to
+    //    the (softened) real probabilities — so a close rival (1 vs 7)
+    //    still draws its own clear stream instead of losing everything
+    //    to the winner.
+    //  - Brightness and size follow the route's strength (strip value
+    //    x weight, then hidden activation x weight). Everything stays
+    //    neutral slate-blue until `decided` — the transfer never
+    //    reveals who wins early.
+    //  - Transfer is FAST but DENSE: dots complete a full two-hop
+    //    journey in roughly 1.7–2.9 seconds, and there are 280 of them
+    //    in flight at once — more than double the old count — so the
+    //    picture stays dense and information-rich instead of thinning
+    //    out just because each dot moves quickly.
+    //  - Position is plain linear interpolation on each segment:
+    //    prog 0–0.5 is input -> hidden, prog 0.5–1 is hidden -> output.
+    //    No Bezier, no easing curve bending the path, no trail drawn
+    //    behind the dot — just the dot itself on the straight wire.
+    //  - The stream DRAINS instead of being cut: no dot STARTS a new
+    //    journey once the cycle passes FLOW_CUT (5.9s), but a dot
+    //    already in flight always finishes its whole journey. The
+    //    slowest possible journey is ~2.84s, so the very last dot
+    //    lands by ~8.7s and the field empties grain by grain; only
+    //    after that does `decided` (~8.9s) light the winner. There is
+    //    deliberately NO global fade-out — dots never vanish together.
+    var FLOW_CUT = 5.9; // seconds into the step cycle: last moment a new journey may start
+    if (revealP > 0.07 && !decided){
+      var flowAmp = clamp01((revealP - 0.07) / 0.09); // fade IN only — the ending is the drain, not a fade
+      var shareF = [], totF = 0;
+      for (var sdF = 0; sdF < 10; sdF++){ var svF = P.probs ? Math.pow(Math.max(P.probs[sdF], 0), 0.8) + 0.012 : 0.1; shareF.push(svF); totF += svF; }
+      var cumF = [], runF = 0;
+      for (var ciF = 0; ciF < 10; ciF++){ runF += shareF[ciF] / totF; cumF.push(runF); }
+      var hCumF = [], hRunF = 0, hTotF = 0;
+      for (var hdF = 0; hdF < NHID; hdF++) hTotF += HV[hdF] + 0.03;
+      for (var hcF = 0; hcF < NHID; hcF++){ hRunF += (HV[hcF] + 0.03) / hTotF; hCumF.push(hRunF); }
+      var sCumF = [], sRunF = 0, sTotF = 0;
+      for (var sjF = 0; sjF < FSRC.length; sjF++) sTotF += Math.max(0, P.flat[FSRC[sjF]] || 0) + 0.04;
+      for (var skF = 0; skF < FSRC.length; skF++){ sRunF += (Math.max(0, P.flat[FSRC[skF]] || 0) + 0.04) / sTotF; sCumF.push(sRunF); }
+      var pickF = function(cum, r){ var ii = 0; while (ii < cum.length - 1 && r > cum[ii]) ii++; return ii; };
+      var seedF = 20261201;
+      var rndF = function(){ seedF = (seedF * 1103515245 + 12345) & 0x7fffffff; return seedF / 0x7fffffff; };
+      var NTRAV = 280;
+      for (var tv = 0; tv < NTRAV; tv++){
+        var srcI = pickF(sCumF, rndF());
+        var hidI = pickF(hCumF, rndF());
+        var dstI = pickF(cumF, rndF());
+        var phF = rndF(), spdR = rndF(), szR = rndF();
+        var strF = clamp01(0.45 * wireA(srcI, hidI) + 0.65 * wireB(hidI, dstI) + 0.18);
+        var spdF = 0.32 + 0.18 * strF + spdR * 0.10; // fast: one full two-hop journey takes ~1.7-2.9 s
+        var prog = (animElapsed * spdF + phF) % 1;
+        // DRAIN: when did this dot's current journey begin, in cycle time?
+        // (prog / spdF = seconds already spent on this journey.) A journey
+        // that began at or after FLOW_CUT never launches — skip the dot.
+        // One that began earlier is left alone to run to its output, even
+        // past the cutoff, so the last dot lands instead of vanishing.
+        var startCyc = (animElapsed % (STEP_DUR[6] / 1000)) - prog / spdF;
+        // Arrival sound — TRUE 1:1, from per-journey state, never from
+        // guessing at a progress wrap. Each traveller keeps the state
+        // of its CURRENT journey in Snd.nnJour[tv]: its journey number
+        // k, the cycle it belongs to, its own startCyc, its destination,
+        // and whether it launched, was drawn and has landed. A journey's
+        // own end time is startCyc + 1/spdF; its tick fires exactly
+        // once, when that end time is reached — the frame the journey
+        // counter moves past it — and the landed flag makes a second
+        // fire impossible. Journeys that never launched (startCyc >=
+        // FLOW_CUT) and journeys that were never drawn (the weakest
+        // dots, skipped by the baseA check below) stay silent. The
+        // settle runs BEFORE the FLOW_CUT skip, on purpose: during the
+        // drain no new journey launches, but one already in flight
+        // still lands, and its landing still sounds — to the last dot.
+        var cycDurN = STEP_DUR[6] / 1000;
+        var cycT = animElapsed % cycDurN;
+        var cycIdx = Math.floor(animElapsed / cycDurN);
+        var jIdx = Math.floor(animElapsed * spdF + phF); // this traveller's current journey number
+        var jst = Snd.nnJour[tv];
+        if (jst && (jst.k !== jIdx || jst.cyc !== cycIdx)){
+          // The stored journey is over — its own end time has been
+          // reached. Settle it: one tick if it really launched and was
+          // really drawn, none if it never launched or never showed.
+          if (jst.cyc === cycIdx && jst.k === jIdx - 1 && jst.launched && !jst.landed && jst.drawn) sndNNArrival(jst.dst);
+          jst = null;
+        }
+        if (!jst){
+          jst = Snd.nnJour[tv] = { k: jIdx, cyc: cycIdx, startCyc: startCyc, dst: dstI, launched: startCyc < FLOW_CUT, landed: false, drawn: false };
+        }
+        if (jst.launched && !jst.landed && cycT >= jst.startCyc + 1 / spdF){
+          jst.landed = true;
+          if (jst.drawn) sndNNArrival(jst.dst);
+        }
+        if (startCyc >= FLOW_CUT) continue;
+        // only the first/last few percent fade, so dots do not pop at the endpoints — the rest of the trip is full strength
+        var envF = Math.min(clamp01(prog / 0.05), clamp01((1 - prog) / 0.05));
+        var baseA = flowAmp * (0.30 + 0.70 * strF) * envF;
+        if (baseA < 0.03) continue; // the weakest routes often carry nothing at all
+        jst.drawn = true; // this journey really is on screen — its landing may sound, exactly once
+        var axF = stripX + 26, ayF = stripY0 + (FSRC[srcI] + 0.5) * stripH / 392;
+        var bxF = hidX, byF = hidY(hidI);
+        var cxF = neuronX - 19, cyF = neuronY7(dstI);
+        // POINT-TO-POINT: linear interpolation on each straight segment in turn
+        var pxF, pyF;
+        if (prog < 0.5){ var tt1 = prog * 2; pxF = axF + (bxF - axF) * tt1; pyF = ayF + (byF - ayF) * tt1; }
+        else { var tt2 = (prog - 0.5) * 2; pxF = bxF + (cxF - bxF) * tt2; pyF = byF + (cyF - byF) * tt2; }
+        var headR = 0.85 + strF * 0.65 + szR * 0.2; // small, fine dots — roughly half the old size
+        // a single crisp dot — no trail, no halo, no glow tail behind it
+        sctx.fillStyle = 'rgba(191,219,254,' + Math.min(1, baseA).toFixed(3) + ')';
+        sctx.beginPath(); sctx.arc(pxF, pyF, headR, 0, 7); sctx.fill();
+      }
+    }
+    // the 392 strip itself, painted with the real flattened values
+    sctx.fillStyle = '#0c1016'; sctx.fillRect(stripX, stripY0, 26, stripH);
+    for (var cq = 0; cq < 392; cq++){
+      sctx.fillStyle = faceColor(28, Math.max(0, Math.min(1, P.flat[cq])));
+      sctx.fillRect(stripX + 1, stripY0 + cq * stripH / 392, 24, Math.max(0.7, stripH / 392 - 0.15));
+    }
+    sctx.strokeStyle = '#46536a'; sctx.lineWidth = 1.4; sctx.strokeRect(stripX, stripY0, 26, stripH);
+    label('One value per row.', stripX - 36, stripY1 + 24, '#8b95a5', 11.5);
+    // The hidden column itself: each neuron fills while the signals are
+    // passing through it (staggered down the column), its brightness set by its own
+    // ReLU activation — a learned pattern detector lighting up, or not.
+    for (var qhj = 0; qhj < NHID; qhj++){
+      var fillH = clamp01((revealP - 0.16 - qhj * 0.0016) / 0.5);
+      fillH = fillH * fillH * (3 - 2 * fillH); // smoothstep, same gentle ease as the outputs
+      sctx.beginPath(); sctx.arc(hidX, hidY(qhj), 1.9, 0, 7);
+      sctx.fillStyle = fillH > 0 ? 'hsl(210,20%,' + (13 + fillH * (6 + HV[qhj] * 30)) + '%)' : '#141a22';
+      sctx.fill();
+      sctx.strokeStyle = '#46536a'; sctx.lineWidth = 0.7; sctx.stroke();
+    }
+    label('64 hidden neurons.', hidX - 118, stripY1 + 24, '#8b95a5', 11.5);
+    // Output neurons fill as each one totals everything it received —
+    // IDENTICALLY. Same neutral slate fill, same rate family, no
+    // probability-scaled glow: while the sums are still being added up,
+    // no neuron looks any more "winning" than another. Only once every
+    // total is in (`decided`) does the winner turn teal, gain its halo
+    // and its label, while the other nine dim back with their raw scores.
+    for (var qn = 0; qn < 10; qn++){
+      var fillN = clamp01((revealP - 0.52 - qn * 0.008) / 0.4);
+      fillN = fillN * fillN * (3 - 2 * fillN); // smoothstep: fills ease in and out gently, never snap
+      var nyq = neuronY7(qn);
+      var isWin = decided && qn === predN;
+      sctx.beginPath(); sctx.arc(neuronX, nyq, 17, 0, 7);
+      if (isWin) sctx.fillStyle = 'hsl(174,65%,38%)';
+      else if (decided) sctx.fillStyle = 'hsl(210,14%,' + (13 + fillN * 5) + '%)';
+      else sctx.fillStyle = fillN > 0 ? 'hsl(210,18%,' + (14 + fillN * 22) + '%)' : '#141a22';
+      sctx.fill();
+      sctx.strokeStyle = isWin ? '#2dd4bf' : '#46536a'; sctx.lineWidth = 1.6; sctx.stroke();
+      // the halo appears only at the very end, together with the colour —
+      // never while signals are still flowing
+      if (isWin){ var haloP = 0.5 + 0.5 * Math.sin(animElapsed * 2.4); sctx.beginPath(); sctx.arc(neuronX, nyq, 21.5 + haloP * 2, 0, 7); sctx.strokeStyle = 'rgba(45,212,191,' + (0.35 + 0.30 * haloP).toFixed(3) + ')'; sctx.lineWidth = 1.4; sctx.stroke(); }
+      label(String(qn), neuronX - 5, nyq + 5, isWin ? '#06231f' : (fillN > 0.55 && !decided ? '#e6ebf2' : '#aeb8c6'), 14);
+      if (decided) label(isWin ? 'strongest match' : (P.logits && P.logits[qn] != null ? 'raw score ' + fmtLogit(P.logits[qn]) : 'raw score ready'), neuronX + 26, nyq + 4, isWin ? '#2dd4bf' : '#66707f', 11);
+    }
+    if (revealP < 0.12) label('Wiring up both layers together: ' + litCount + ' / ' + totalLines + ' wires lit.', 60, 516, '#f5a524', 13);
+    else if (revealP < 0.86) label('Signals fly to the outputs.', 60, 516, '#f5a524', 13);
+    else if (revealP < 1) label('Outputs add up their scores.', 60, 516, '#f5a524', 13);
+    else label('Done. Ten scores ready.', 60, 516, '#2dd4bf', 13);
+    label('', 60, 540, '#8b95a5', 12.5);
+  } else if (step === 7){
+    if (!P.probs){
+      label(modelError ? 'Model failed to load. Reload the page.' : 'Scoring your digit.', 60, 250, '#f5a524', 16.5);
+      label('', 60, 282, '#8b95a5', 13.5);
+      return;
+    }
+    if (revealP >= 1 && !Snd.finalPlayed){ Snd.finalPlayed = true; sndWinnerChime(); }
+    if (revealP < 0.5) Snd.finalPlayed = false;
+    label('OUTPUT · one block per digit', 60, 44, '#8b95a5', 13.5);
+    label('Height shows probability. Number below shows raw score.', 60, 66, '#8b95a5', 12.5);
+    var base7 = 395;
+    for (var d = 0; d < 10; d++){ var p = P.probs[d]; var logit7 = (P.logits && P.logits[d] != null) ? P.logits[d] : null;
+      var local = clamp01((revealP - d * 0.045) / 0.55), ease = 1 - Math.pow(1 - local, 3);
+      var bx = 70 + d * 82, bw2 = 54, bh2 = Math.max(5, p * 250 * ease);
+      // Summary framing: the winning digit's column glows against a soft
+      // teal backdrop while every other column is drawn dark and muted, so
+      // the final prediction reads at a glance.
+      var top7 = d === P.pred ? 'hsl(174,72%,52%)' : '#252c36';
+      var front7 = d === P.pred ? 'hsl(174,65%,34%)' : '#171d26';
+      var side7 = d === P.pred ? 'hsl(174,60%,25%)' : '#10141b';
+      if (d === P.pred){ sctx.fillStyle = 'rgba(45,212,191,0.10)'; sctx.fillRect(bx - 8, base7 - 272, bw2 + 16, 272); }
+      drawColumn(bx, base7, bw2, 22, bh2, top7, front7, side7);
+      label(String(d), bx + 20, 428, d === P.pred ? '#2dd4bf' : '#66707f', 20);
+      if (local > 0.35){ var probTxt = fmtProb(p); var probSize = probTxt.length > 8 ? 10 : probTxt.length > 6 ? 11 : 12;
+        label(probTxt, bx + (probTxt.length > 6 ? 0 : 6), base7 - bh2 - 16, d === P.pred ? '#2dd4bf' : '#79838f', probSize);
+        if (logit7 != null) label(fmtLogit(logit7), bx + 8, 450, d === P.pred ? '#8b95a5' : '#525d6e', 11); }
+      if (d === P.pred && revealP >= 1) label('PREDICTED', bx + 2, base7 - bh2 - 36, '#2dd4bf', 12.5); }
+    sctx.fillStyle = '#39424f'; sctx.fillRect(58, base7, 820, 2);
+    if (revealP >= 1){
+      var r7 = rankedIndices();
+      if (r7.length >= 3){ var riv7 = 'Next: ' + r7[1] + ' at ' + fmtProb(P.probs[r7[1]]) + (P.logits ? ' (raw score ' + fmtLogit(P.logits[r7[1]]) + ')' : '') + ' and ' + r7[2] + ' at ' + fmtProb(P.probs[r7[2]]) + (P.logits ? ' (raw score ' + fmtLogit(P.logits[r7[2]]) + ')' : '');
+        label(riv7, 60, 492, '#eceef2', 13); }
+      label('The highest probability determines the prediction.', 60, 518, '#2dd4bf', 13);
+    } else {
+      label('Running mnist-12 on your grid.', 60, 492, '#f5a524', 13);
+      label('', 60, 518, '#8b95a5', 12.5);
+    }
+  }
+}
+
+// ---------- Steps, explanations, pipeline strip ----------
+function kernelGrid(k){
+  return '<div class="kgrid">' + k.flat().map(function(v){ return '<div class="' + (v>0?'pos':v<0?'neg':'') + '">' + v + '</div>'; }).join('') + '</div>';
+}
+var STEPS = [
+  { t:'Input image', size:'28 × 28 × 1', html:'<h3>Step 1 Input image</h3><p>Your digit fills a 28 × 28 grid.</p>' },
+  { t:'Conv 1', size:'28 × 28 × 1 → 28 × 28 × 4', html:'<h3>Step 2 Conv 1</h3><p>Four kernels scan for edges.</p>' },
+  { t:'MaxPool 1', size:'28 × 28 → 14 × 14 (× 4 maps)', html:'<h3>Step 3 MaxPool 1</h3><p>Each block keeps its strongest value.</p>' },
+  { t:'Conv 2', size:'14 × 14 × 4 → 14 × 14 × 8', html:'<h3>Step 4 Conv 2</h3><p>Edges combine into parts.</p>' },
+  { t:'MaxPool 2', size:'14 × 14 → 7 × 7 (× 8 maps)', html:'<h3>Step 5 MaxPool 2</h3><p>Maps shrink to 7 × 7.</p>' },
+  { t:'Flatten', size:'7 × 7 × 8 → 392 numbers', html:'<h3>Step 6 Flatten</h3><p>Maps unroll into 392 numbers.</p>' },
+  { t:'Fully connected', size:'392 → 64 → 10 neurons', html:'<h3>Step 7 Fully connected</h3><p>Neurons compute a score for each digit.</p>' },
+  { t:'Decision', size:'ONNX mnist-12 · 10 scores', html:'<h3>Step 8 Decision</h3><p>The mnist-12 model gives the final classification.</p>' }
+];
+// Step selection cards removed — animation plays through all steps in order automatically.
+
+var step = 0, playing = false, playTimer = null, rafId = null, lastTs = 0;
+var speed = 1;
+// Idle gate: on page load nothing scans or plays. `started` stays false
+// and no animation loop runs — the stage shows one static first frame
+// (revealP = 0, the black / unscanned start). Only pressing
+// "Run the network" (startPlay) sets `started` and starts the loop.
+// Clearing the canvas or unlocking to redraw returns to this idle state,
+// so a fresh Run is needed before anything scans again.
+var started = false, animRunning = false;
+function startAnimLoop(){
+  if (animRunning) return;
+  animRunning = true; lastTs = 0;
+  rafId = requestAnimationFrame(animLoop);
+}
+function stopAnimLoop(){
+  animRunning = false;
+  if (rafId){ cancelAnimationFrame(rafId); rafId = null; }
+  lastTs = 0;
+}
+function resetToIdle(){
+  started = false; playing = false; clearTimeout(playTimer);
+  var pb = document.getElementById('playBtn'); if (pb) pb.textContent = '▶ Run the network';
+  stopAnimLoop();
+  animElapsed = 0; animP = 0; revealP = 0;
+}
+function goTo(i){
+  step = Math.max(0, Math.min(STEPS.length-1, i));
+  document.getElementById('stageTitle').textContent = STEPS[step].t;
+  document.getElementById('stageSize').textContent = STEPS[step].size;
+  document.getElementById('explain').innerHTML = STEPS[step].html;
+  updateVerdict();
+  Snd.lastStep = -1; Snd.lastRow = -1; Snd.scanDonePlayed = false; Snd.nnJour = []; Snd.nnWinnerPlayed = false; Snd.finalPlayed = false;
+  animElapsed = 0; animP = 0; revealP = 0; render(step);
+  // Only keep the loop running once Run has started it. Before that,
+  // goTo just paints the single static frame above and stops there.
+  if (started) startAnimLoop();
+}
+function runnerUp(){ var r = rankedIndices(); if (r.length < 2 || !P.probs) return ''; var bi = r[1]; var lg = (P.logits && P.logits[bi] != null) ? ' (raw score ' + fmtLogit(P.logits[bi]) + ')' : ''; return '<b>' + bi + '</b> at ' + fmtProb(P.probs[bi]) + lg; }
+function animLoop(ts){
+  // Never animate before Run: if the loop is somehow queued while idle,
+  // paint nothing further and let it die instead of scanning on load.
+  if (!started){ animRunning = false; rafId = null; return; }
+  if (!lastTs) lastTs = ts;
+  var dt = Math.min(0.05, (ts - lastTs)/1000); lastTs = ts;
+  animElapsed += dt * speed;
+  if (viewSpin) viewAz = Math.sin(animElapsed * 0.6) * 0.5;
+  var cycle = STEP_DUR[step]/1000;
+  // The final step (softmax summary) plays once and holds: its progress clamps
+  // at 1 instead of wrapping, so the output blocks rise a single time and stay
+  // up. Earlier steps keep looping their scans as before.
+  animP = (step === STEPS.length-1) ? Math.min(1, animElapsed / cycle) : (animElapsed % cycle) / cycle;
+  // Reveal normally finishes at 82% of the cycle and the result then holds.
+  // On the NN step (index 6) the reveal completes at 0.696 x 13.2s = ~9.2s:
+  // the signal stream has fully drained by then (last dot lands ~8.7s, the
+  // winner lights at ~8.9s), and the lit winner then dwells ~4s.
+  var revealEnd = (step === 6) ? 0.696 : 0.82;
+  revealP = Math.min(1, animP / revealEnd);
+  render(step);
+  rafId = requestAnimationFrame(animLoop);
+}
+// No auto-start here: the loop is started only by startPlay() (Run).
+function scheduleNext(){
+  if (!playing) return;
+  clearTimeout(playTimer);
+  var remaining = STEP_DUR[step] - (animElapsed*1000 % STEP_DUR[step]);
+  if (remaining < 60) remaining = STEP_DUR[step];
+  playTimer = setTimeout(function(){
+    if (step < STEPS.length-1){ goTo(step+1); scheduleNext(); }
+    else stopPlay();
+  }, remaining / speed);
+}
+function startPlay(){
+  sndEnsure(); // the Run tap is the user gesture that unlocks audio on iOS
+  if (hasInk) setLocked(true); // running the network freezes the drawing too
+  runPipeline();
+  if (!hasInk || (P && P.ink < 8)){ document.getElementById('warn').textContent = 'Draw a digit first.'; }
+  else document.getElementById('warn').textContent = '';
+  // This is the ONLY place scanning / playback begins.
+  started = true;
+  playing = true; document.getElementById('playBtn').textContent = '⏸ Pause';
+  var pb2 = document.getElementById('pauseBtn2'); if (pb2) pb2.textContent = '⏸ Pause';
+  // Running mode: the drawing pad is finished with once the network
+  // runs, so the animation stage takes over its place — the pad leaves
+  // the layout, the stage widens to the full row, and the view scrolls
+  // straight to the stage. No scrolling down to watch the animation.
+  document.body.classList.add('running');
+  goTo(0); startAnimLoop(); scheduleNext();
+  setTimeout(function(){ var sc = document.getElementById('stageCard'); if (sc) sc.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 80);
+}
+function stopPlay(){ playing = false; clearTimeout(playTimer); document.getElementById('playBtn').textContent = '▶ Run the network'; var pb2 = document.getElementById('pauseBtn2'); if (pb2) pb2.textContent = '▶ Resume'; }
+document.getElementById('playBtn').addEventListener('click', function(){ playing ? stopPlay() : startPlay(); });
+document.getElementById('pauseBtn2').addEventListener('click', function(){ playing ? stopPlay() : startPlay(); });
+document.getElementById('drawAgainBtn').addEventListener('click', function(){
+  // Leave running mode: stop playback, bring the drawing pad back and
+  // wipe it clean (same fresh start as Unlock), ready for a new digit.
+  stopPlay(); resetToIdle();
+  document.body.classList.remove('running');
+  dctx.fillStyle = '#0a0c10'; dctx.fillRect(0, 0, 280, 280); hasInk = false;
+  setLocked(false);
+  document.getElementById('lockStatus').innerHTML = '<b>✏️ Cleared.</b> Draw a new digit.';
+  runPipeline(); goTo(0); document.getElementById('warn').textContent = '';
+  setTimeout(function(){ drawC.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 60);
+});
+document.getElementById('lockBtn').addEventListener('click', function(){
+  if (!locked && !hasInk){ document.getElementById('warn').textContent = 'Draw a digit first.'; return; }
+  if (locked){
+    // Unlocking starts fresh: wipe the old digit so the canvas is blank and ready to redraw.
+    resetToIdle();
+    dctx.fillStyle = '#0a0c10'; dctx.fillRect(0, 0, 280, 280); hasInk = false;
+    setLocked(false);
+    document.getElementById('lockStatus').innerHTML = '<b>✏️ Cleared.</b> Draw a new digit.';
+    runPipeline(); goTo(0); document.getElementById('warn').textContent = '';
+  } else setLocked(true);
+});
+document.getElementById('clearBtn').addEventListener('click', function(){ resetToIdle(); dctx.fillStyle='#0a0c10'; dctx.fillRect(0,0,280,280); hasInk=false; setLocked(false); document.getElementById('lockStatus').innerHTML = '<b>✏️ Ready to draw.</b> It locks itself when you stop.'; runPipeline(); goTo(0); document.getElementById('warn').textContent=''; });
+var samplesEl = document.querySelector('.samples');
+for (var d=0; d<10; d++){ (function(dd){ var b=document.createElement('button'); b.textContent=dd; b.addEventListener('click', function(){ loadSample(dd); }); samplesEl.appendChild(b); })(d); }
+drawC.addEventListener('pointerup', function(){ runPipeline(); render(step); });
+drawC.addEventListener('touchend', function(){ runPipeline(); render(step); });
+
+// Animation speed controls removed — playback runs at a fixed 1× speed and advances through steps in order automatically.
+
+// ---------- 3D camera controls ----------
+var draggingView = false, dragStartX = 0, dragStartY = 0, dragStartAz = 0;
+stage.addEventListener('pointerdown', function(e){ draggingView = true; dragStartX = e.clientX; dragStartY = e.clientY; dragStartAz = viewAz; viewSpin = false; syncSpinBtn(); try { stage.setPointerCapture(e.pointerId); } catch (err) {} });
+stage.addEventListener('pointermove', function(e){ if (!draggingView) return; var dd = e.clientX - dragStartX; viewAz = Math.max(-0.6, Math.min(0.6, dragStartAz + dd * 0.005)); if (!animRunning) render(step); });
+stage.addEventListener('pointerup', function(){ draggingView = false; });
+stage.addEventListener('pointercancel', function(){ draggingView = false; });
+var spinBtn = document.getElementById('spinBtn');
+function syncSpinBtn(){ spinBtn.textContent = viewSpin ? '↻ Spin on' : '↻ Spin off'; spinBtn.classList.toggle('on', viewSpin); }
+spinBtn.addEventListener('click', function(){ viewSpin = !viewSpin; syncSpinBtn(); if (!animRunning) render(step); });
+document.getElementById('resetViewBtn').addEventListener('click', function(){ viewAz = 0; viewSpin = false; syncSpinBtn(); if (!animRunning) render(step); });
+document.getElementById('heightRange').addEventListener('input', function(){ blockScale = parseFloat(this.value); if (!animRunning) render(step); });
+
+// Start blank and idle: no pre-drawn digit and NO auto-play — the
+// drawing canvas is empty and unlocked, and the stage below shows a
+// single static, unscanned frame. Scanning starts only on Run.
+runPipeline(); goTo(0);
+</script>
+</body>
+</html>
