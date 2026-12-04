@@ -1,0 +1,1852 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>Q-Learning Blackjack Strategy Chart</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #edf1ec;
+        --panel: #ffffff;
+        --panel-2: #f4f7f3;
+        --ink: #1c2420;
+        --muted: #5c6a61;
+        --line: #d3dcd2;
+        --accent: #0d6e42;
+        --accent-ink: #ffffff;
+        --felt: #0d6e42;
+        --felt-deep: #095231;
+        --felt-ink: #eaf7ee;
+        --felt-muted: #b9dcc4;
+        --card-bg: #ffffff;
+        --card-ink: #20242a;
+        --card-red: #cf3527;
+        --cH: #e9c33c;
+        --cH-ink: #3d2f00;
+        --cS: #2f9e63;
+        --cS-ink: #ffffff;
+        --cD: #3e7cb1;
+        --cD-ink: #ffffff;
+        --cP: #8b5cf6;
+        --cP-ink: #ffffff;
+        --cR: #ffffff;
+        --cR-ink: #1c2420;
+        --cell-empty: #e3e9e2;
+        --bad: #e5484d;
+        --good: #1d9e57;
+        --shadow: 0 1px 3px rgba(20, 40, 25, 0.12);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #101511;
+          --panel: #1a211c;
+          --panel-2: #222b24;
+          --ink: #e8efe9;
+          --muted: #9db0a2;
+          --line: #33413a;
+          --accent: #2f9e63;
+          --felt: #0b5c37;
+          --felt-deep: #084628;
+          --cell-empty: #2a332c;
+          --shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: ui-sans-system, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        line-height: 1.45;
+      }
+      .wrap { max-width: 1380px; margin: 0 auto; padding: 20px 16px 48px; }
+      h1 { font-size: 30px; line-height: 1.15; margin: 4px 0 2px; letter-spacing: -0.01em; }
+      .author { margin: 0 0 14px; color: var(--muted); font-size: 15px; }
+      h2 { font-size: 19px; margin: 0 0 8px; }
+      button, select { font: inherit; }
+      button { cursor: pointer; }
+
+      /* ---------- controls ---------- */
+      .controls {
+        display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center;
+        background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+        padding: 12px; box-shadow: var(--shadow); margin-bottom: 10px;
+      }
+      .controls button, .controls select { min-height: 32px; }
+      .btn {
+        border: 1px solid var(--line); background: var(--panel-2); color: var(--ink);
+        border-radius: 8px; padding: 5px 10px; font-weight: 500; font-size: 13.5px; min-height: 32px;
+      }
+      .btn:active { transform: translateY(1px); }
+      /* Compact fast forward buttons: short labels, tight padding. */
+      .btn.ff { padding: 5px 8px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+      .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+      .btn:disabled:active { transform: none; }
+      .btn.primary {
+        background: var(--accent); border-color: var(--accent); color: var(--accent-ink);
+        min-width: 172px; min-height: 54px; padding: 12px 30px;
+        font-size: 18px; font-weight: 800; border-radius: 11px; letter-spacing: 0.01em;
+        box-shadow: 0 2px 8px rgba(13, 110, 66, 0.35);
+      }
+      /* Reset sits beside Start at the same large size, in a neutral
+         tone so Start stays the primary action. It stays disabled and
+         greyed out while the simulator runs (syncResetBtn). */
+      .btn.primary-reset {
+        background: var(--panel-2); border: 2px solid var(--muted); color: var(--ink);
+        min-width: 150px; min-height: 54px; padding: 12px 26px;
+        font-size: 18px; font-weight: 800; border-radius: 11px; letter-spacing: 0.01em;
+        box-shadow: var(--shadow);
+      }
+      .btn.primary-reset:disabled { border-color: var(--line); }
+      /* The four Sim buttons are the primary action now: one tap runs
+         exactly that many rounds and stops on its own. */
+      .btn.sim {
+        background: var(--accent); border-color: var(--accent); color: var(--accent-ink);
+        min-height: 54px; padding: 12px 18px;
+        font-size: 16.5px; font-weight: 800; border-radius: 11px; letter-spacing: 0.01em;
+        font-variant-numeric: tabular-nums; white-space: nowrap;
+        box-shadow: 0 2px 8px rgba(13, 110, 66, 0.35);
+      }
+      .btn.sim:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
+      .btn.sim:disabled:active { transform: none; }
+      /* Run progress: rounds done out of the chosen total. */
+      .progress { height: 10px; background: var(--cell-empty); border-radius: 5px; overflow: hidden; margin: 0 2px 8px; }
+      .progress[hidden] { display: none; }
+      .progress-fill { height: 100%; width: 0%; background: var(--accent); transition: width 0.25s ease; }
+      .seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; max-width: 100%; }
+      .seg button {
+        border: 0; border-right: 1px solid var(--line); background: var(--panel-2);
+        color: var(--ink); padding: 5px 9px; font-weight: 500; font-size: 13.5px; border-radius: 0; min-height: 32px;
+      }
+      .seg button:last-child { border-right: 0; }
+      .seg button.on { background: var(--ink); color: var(--bg); }
+      .ctl-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 500; font-size: 13.5px; color: var(--muted); max-width: 100%; }
+      .ctl-group .val { color: var(--ink); font-weight: 800; min-width: 34px; }
+      .deck { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; font-size: 13.5px; color: var(--muted); margin-left: auto; }
+      .deck select {
+        border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2);
+        color: var(--ink); padding: 5px 8px; font-weight: 500; font-size: 13.5px; min-height: 32px;
+      }
+      /* toggle switch */
+      .switch { display: inline-flex; align-items: center; gap: 7px; font-weight: 500; font-size: 13.5px; color: var(--ink); cursor: pointer; }
+      .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+      .track {
+        width: 38px; height: 22px; border-radius: 999px; background: var(--cell-empty);
+        border: 1px solid var(--line); position: relative; flex: none; transition: background 0.15s ease;
+      }
+      .track::after {
+        content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px;
+        border-radius: 50%; background: var(--panel); box-shadow: 0 1px 3px rgba(0,0,0,0.35);
+        transition: left 0.15s ease;
+      }
+      .switch input:checked + .track { background: var(--accent); border-color: var(--accent); }
+      .switch input:checked + .track::after { left: 18px; }
+      .switch input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
+      .status { margin: 2px 2px 14px; color: var(--muted); font-size: 14px; height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .fixedbar {
+        display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between;
+        background: var(--ink); color: var(--bg); border-radius: 12px;
+        padding: 10px 12px; margin-bottom: 14px; font-size: 15px;
+      }
+      .fixedbar[hidden] { display: none; }
+      .fixedbar strong { font-weight: 800; }
+      .fixedbar .btn { background: var(--bg); color: var(--ink); border-color: var(--bg); flex: none; }
+      .fixarea {
+        display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center;
+        border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px;
+      }
+      .fixarea .fixtext { font-size: 14px; flex: 1 1 260px; }
+      .fixarea .fixtext strong { font-weight: 800; }
+
+      /* ---------- two columns: simulator left, chart right ---------- */
+      .layout { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 16px; align-items: start; margin-bottom: 18px; }
+      @media (max-width: 1020px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+
+      /* ---------- one table, ten seats, one dealer ----------
+         The green table is fully locked at one fixed height, so card
+         count, card wrapping, and result text appearing or
+         disappearing can never change the table height. The ten hands
+         are no longer a grid of fully expanded seats: like the CNN
+         blocks, they form a single overlapping stack. Each hand is one
+         horizontal layer and the next layer covers its lower part, so
+         only the top strip of each hand (its name and the tops of its
+         cards) stays visible. Only the last hand shows in full.
+         Tapping or hovering a layer lifts it a little to peek at it. */
+      .table-wrap {
+        background: linear-gradient(165deg, var(--felt), var(--felt-deep));
+        color: var(--felt-ink); border-radius: 18px; padding: 16px 14px 14px;
+        box-shadow: var(--shadow);
+        border: 6px solid #6b4a2b;
+        display: flex; flex-direction: column; overflow: hidden;
+        height: 560px; min-height: 560px; max-height: 560px; min-width: 0;
+      }
+      @media (prefers-color-scheme: dark) { .table-wrap { border-color: #4a331e; } }
+      .sim-label { font-size: 12px; font-weight: 700; color: var(--felt-muted); margin-bottom: 8px; flex: none; height: 18px; overflow: hidden; white-space: nowrap; }
+      .dealer-area { text-align: center; padding: 2px 0 12px; border-bottom: 1px solid rgba(255,255,255,0.22); margin-bottom: 12px; height: 98px; overflow: hidden; flex: none; }
+      .dealer-label { font-size: 12px; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; color: var(--felt-muted); margin-bottom: 6px; }
+      .dealer-cards-row { display: flex; align-items: center; justify-content: center; gap: 10px; height: 46px; overflow: hidden; flex-wrap: nowrap; }
+      .dealer-cards-row .cards { flex-wrap: nowrap; }
+      .dealer-cards-row .row-total { white-space: nowrap; }
+      .table-msg { text-align: center; font-size: 13px; color: var(--felt-muted); height: 18px; overflow: hidden; margin: 6px 0 0; white-space: nowrap; text-overflow: ellipsis; flex: none; }
+      .seats {
+        display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0;
+        overflow: hidden; padding: 2px 2px 4px;
+      }
+      /* One layer of the stack: a solid block (translucent layers would
+         bleed into each other where they overlap) with a lit top edge
+         and a shadow cast onto the layer below, so the pile reads as
+         thickness, not as flat rows. Each layer steps a couple of
+         pixels to the right, like stacked blocks slightly offset. */
+      .seat {
+        position: relative; flex: none;
+        height: 74px; min-height: 74px; max-height: 74px; min-width: 0;
+        margin-top: -42px;
+        background: linear-gradient(180deg, #117a49, #0a5a34);
+        border: 1px solid rgba(255, 255, 255, 0.32);
+        border-radius: 10px; padding: 8px 10px 6px;
+        display: flex; flex-direction: row; align-items: flex-start; gap: 10px;
+        overflow: hidden;
+        box-shadow: 0 -10px 16px rgba(0, 0, 0, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+        transition: transform 0.18s ease, box-shadow 0.18s ease;
+      }
+      .seat:first-child { margin-top: 0; }
+      .seat:nth-child(1) { z-index: 1; } .seat:nth-child(2) { z-index: 2; margin-left: 2px; }
+      .seat:nth-child(3) { z-index: 3; margin-left: 4px; } .seat:nth-child(4) { z-index: 4; margin-left: 6px; }
+      .seat:nth-child(5) { z-index: 5; margin-left: 8px; } .seat:nth-child(6) { z-index: 6; margin-left: 10px; }
+      .seat:nth-child(7) { z-index: 7; margin-left: 12px; } .seat:nth-child(8) { z-index: 8; margin-left: 14px; }
+      .seat:nth-child(9) { z-index: 9; margin-left: 16px; } .seat:nth-child(10) { z-index: 10; margin-left: 18px; }
+      .seat::before {
+        content: ""; position: absolute; top: 0; left: 0; right: 0; height: 5px;
+        background: rgba(255, 255, 255, 0.18); border-radius: 10px 10px 0 0; pointer-events: none;
+      }
+      /* Peek: lifting a layer shrinks the strip the next layer covers,
+         so more of its cards show without reflowing the stack. */
+      .seat:hover, .seat.raised {
+        z-index: 40; transform: translateY(-14px);
+        box-shadow: 0 -14px 22px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+      }
+      @media (prefers-reduced-motion: reduce) { .seat { transition: none; } }
+      .seat .player-hands { overflow: hidden; flex: 1 1 auto; min-width: 0; min-height: 0; }
+      @media (max-width: 560px) {
+        .seat { gap: 7px; padding: 8px 8px 6px; }
+        .seat .card { width: 26px; height: 37px; }
+        .seat .card b { font-size: 12px; }
+        .seat .card i { font-size: 11px; }
+      }
+      /* Name and score sit on one line at the top of the layer, so
+         both stay inside the strip the next layer leaves exposed. */
+      .seat-top {
+        display: flex; flex-direction: row; align-items: center; justify-content: space-between;
+        gap: 4px; flex: 0 0 96px; width: 96px; margin-bottom: 0; padding-top: 10px;
+        height: auto; overflow: hidden; white-space: nowrap;
+      }
+      @media (max-width: 560px) { .seat-top { flex-basis: 80px; width: 80px; } .seat-name { font-size: 13px; } .seat-score { font-size: 14px; } }
+      .seat-name { font-weight: 700; font-size: 14px; letter-spacing: 0.02em; }
+      .seat-score { font-weight: 800; font-size: 16px; }
+      .seat-score.pos { color: #8df0ae; }
+      .seat-score.neg { color: #ffb3ab; }
+      .cards { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+      .card {
+        background: var(--card-bg); color: var(--card-ink); border-radius: 5px;
+        width: 30px; height: 42px; display: inline-flex; flex-direction: column;
+        align-items: center; justify-content: center; line-height: 1;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.3); font-weight: 700;
+      }
+      .card b { font-size: 14px; }
+      .card i { font-style: normal; font-size: 12px; }
+      .card.red { color: var(--card-red); }
+      .card.back {
+        background: repeating-linear-gradient(45deg, #b03a30 0 5px, #9c2f26 5px 10px);
+        border: 2px solid #f3e9e2;
+      }
+      .row-total { font-weight: 700; font-size: 14px; }
+      .player-hands { display: flex; flex-direction: column; gap: 6px; }
+      /* A hand stays on one line inside its layer: the layer below
+         covers whatever does not fit in the exposed strip anyway. */
+      .phand { display: flex; align-items: flex-start; gap: 8px; min-height: 44px; flex-wrap: nowrap; }
+      .phand .cards { flex-wrap: nowrap; flex: none; }
+      .phand .row-total, .phand .tag, .phand .badge { flex: none; margin-top: 10px; }
+      .tag {
+        font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+        background: rgba(255,255,255,0.18); color: var(--felt-ink); min-height: 18px;
+        min-width: 48px; text-align: center;
+      }
+      /* Empty tag and hidden badge keep their reserved space, so result
+         text appearing or disappearing never reflows the seat. */
+      .tag:empty { background: transparent; }
+      .badge { font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 999px; display: inline-block; visibility: hidden; min-height: 20px; }
+      .badge.show { visibility: visible; }
+      .badge.win { background: #14532d; color: #8df0ae; }
+      .badge.lose, .badge.bust { background: #5f1d1d; color: #ffb3ab; }
+      .badge.push { background: rgba(255,255,255,0.2); color: var(--felt-ink); }
+      .badge.blackjack { background: #8a6d1a; color: #ffe98a; }
+      .waiting { color: var(--felt-muted); font-size: 14px; padding: 8px 0; }
+
+      /* ---------- ghost phase ----------
+         Once a run speeds past what anyone can follow, the table
+         stops showing real hands and switches to a fast-motion
+         afterimage: cards smear into pale streaked shapes under a
+         heavy blur, ranks and totals vanish, and the seats pulse
+         hard. It is a visual placeholder only; the real rounds
+         keep running in batches behind it. */
+      .table-wrap.ghosting .seat { animation: ghostPulse 0.16s ease-in-out infinite alternate; }
+      .table-wrap.ghosting .card {
+        filter: blur(5px) contrast(0.5) brightness(1.18) saturate(0.7);
+        opacity: 0.42;
+        box-shadow: -18px 0 8px rgba(255, 255, 255, 0.28), 18px 0 8px rgba(255, 255, 255, 0.20), -34px 0 12px rgba(255, 255, 255, 0.12), 34px 0 12px rgba(255, 255, 255, 0.09), 0 1px 2px rgba(0, 0, 0, 0.3);
+        animation: ghostShake 0.07s linear infinite alternate;
+      }
+      /* Nothing readable survives the ghost phase: card faces carry
+         no rank or suit, hand totals, action tags and result badges
+         are hidden outright, and the seat names and scores smear
+         into the same blur. All that is left is green felt and pale
+         card shapes rushing past. */
+      .table-wrap.ghosting .card b, .table-wrap.ghosting .card i { visibility: hidden; }
+      .table-wrap.ghosting .row-total, .table-wrap.ghosting .tag, .table-wrap.ghosting .badge { visibility: hidden; }
+      .table-wrap.ghosting .seat-top { filter: blur(4px); opacity: 0.55; }
+      .table-wrap.ghosting .dealer-area { filter: blur(3px); opacity: 0.8; }
+      @keyframes ghostShake {
+        from { transform: translate(-4px, 2px) rotate(-3deg) skewX(-8deg) scaleX(1.25); }
+        to { transform: translate(5px, -3px) rotate(3deg) skewX(7deg) scaleX(1.3); }
+      }
+      @keyframes ghostPulse { from { filter: brightness(0.92); } to { filter: brightness(1.28); } }
+      @media (prefers-reduced-motion: reduce) {
+        .table-wrap.ghosting .seat, .table-wrap.ghosting .card { animation: none; }
+      }
+
+      /* ---------- stats ---------- */
+      .stats {
+        background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+        padding: 14px; box-shadow: var(--shadow); margin-bottom: 18px;
+      }
+      .stat-grid { display: flex; flex-wrap: wrap; gap: 10px 26px; margin-bottom: 10px; }
+      .stat { min-width: 104px; }
+      .stat .k { font-size: 12px; color: var(--muted); font-weight: 600; }
+      .stat .v { font-size: 22px; font-weight: 800; line-height: 1.2; }
+      .stat .v.neg { color: var(--bad); }
+      .stat .v small { font-size: 13px; font-weight: 600; color: var(--muted); }
+      #curve { width: 100%; height: 96px; display: block; }
+      .curve-label { font-size: 12px; color: var(--muted); margin: 2px 0 4px; font-weight: 600; }
+      .honest { font-size: 14px; color: var(--muted); margin: 10px 0 0; max-width: 75ch; }
+      .honest strong { color: var(--ink); }
+
+      /* ---------- Q panel ---------- */
+      .qpanel {
+        background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+        padding: 14px; box-shadow: var(--shadow); margin-bottom: 18px;
+      }
+      .qpanel h2 { font-size: 16px; }
+      .qsummary { font-size: 14px; margin: 4px 0 2px; }
+      .qsummary strong { font-weight: 800; }
+      .qrows { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+      .qrow { display: flex; align-items: center; gap: 10px; font-size: 14px; flex-wrap: wrap; }
+      .qrow .an { width: 78px; font-weight: 700; flex: none; }
+      .qbar { flex: 1 1 120px; height: 10px; background: var(--cell-empty); border-radius: 5px; position: relative; overflow: hidden; min-width: 90px; }
+      .qbar span { position: absolute; top: 0; bottom: 0; border-radius: 5px; }
+      .qrow .qv { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; }
+      .qrow.best .an { color: var(--good); }
+      .qnote { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+
+      /* ---------- charts ---------- */
+      /* The charts live in the right column, so the learned chart and
+         the standard chart stack vertically inside it. */
+      .charts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
+      .chart-block {
+        background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+        padding: 14px; box-shadow: var(--shadow);
+      }
+      .chart-block[hidden] { display: none; }
+      .legend { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12px; color: var(--muted); margin-bottom: 10px; align-items: center; }
+      .chip { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; }
+      .sw { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
+      .sw.H { background: var(--cH); } .sw.S { background: var(--cS); }
+      .sw.D { background: var(--cD); } .sw.P { background: var(--cP); }
+      .sw.R { background: var(--cR); border: 1px solid var(--line); }
+      .sw.mis { background: transparent; border: 2px solid var(--bad); }
+      .chart { display: grid; grid-template-columns: 40px repeat(10, minmax(0, 1fr)); gap: 2px; }
+      .chart .corner, .chart .colh, .chart .rowh {
+        font-size: 11px; font-weight: 700; color: var(--muted);
+        display: flex; align-items: center; justify-content: center; min-height: 24px; text-align: center;
+      }
+      .chart .rowh { justify-content: flex-end; padding-right: 4px; }
+      .chart .ghead {
+        grid-column: 1 / -1; font-size: 11px; font-weight: 800; letter-spacing: 0.07em;
+        text-transform: uppercase; color: var(--muted); padding: 7px 0 1px;
+      }
+      .cell {
+        border: 0; border-radius: 4px; min-height: 26px; padding: 0;
+        font-size: 11px; font-weight: 800; line-height: 1; cursor: pointer;
+      }
+      .cell.H { background: var(--cH); color: var(--cH-ink); }
+      .cell.S { background: var(--cS); color: var(--cS-ink); }
+      .cell.D { background: var(--cD); color: var(--cD-ink); }
+      .cell.P { background: var(--cP); color: var(--cP-ink); }
+      .cell.R { background: var(--cR); color: var(--cR-ink); box-shadow: inset 0 0 0 1px var(--line); }
+      .cell.unseen { opacity: 0.5; }
+      .cell.mis { outline: 2px solid var(--bad); outline-offset: -2px; }
+      .cell.sel { box-shadow: inset 0 0 0 2px var(--ink); }
+      .cell.fixed { outline: 3px solid var(--ink); outline-offset: -3px; box-shadow: inset 0 0 0 2px #ffffff; }
+      .sw.fixed { background: transparent; border: 3px solid var(--ink); width: 11px; height: 11px; }
+      .matchline { font-size: 14px; margin: 10px 0 0; }
+      footer { margin-top: 22px; color: var(--muted); font-size: 13px; max-width: 80ch; }
+      footer p { margin: 0 0 6px; }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <header>
+        <h1>Q-Learning Blackjack Strategy Chart</h1>
+        <p class="author">Created by Corey Zhang</p>
+      </header>
+
+      <section class="controls" aria-label="Controls">
+        <button id="sim1000Btn" class="btn sim">Sim 1,000 rounds</button>
+        <button id="sim10000Btn" class="btn sim">Sim 10,000 rounds</button>
+        <button id="sim100000Btn" class="btn sim">Sim 100,000 rounds</button>
+        <button id="sim1000000Btn" class="btn sim">Sim 1,000,000 rounds</button>
+        <button id="resetBtn" class="btn primary-reset">Reset</button>
+        <label class="switch">
+          <input type="checkbox" id="compareToggle" />
+          <span class="track" aria-hidden="true"></span>
+          Show standard basic strategy
+        </label>
+        <label class="deck">Decks in shoe
+          <select id="deckSel">
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="4">4</option>
+            <option value="6" selected>6</option>
+            <option value="8">8</option>
+            <option value="inf">Infinite</option>
+          </select>
+        </label>
+      </section>
+      <div class="progress" id="progWrap" hidden><div class="progress-fill" id="progFill"></div></div>
+      <p class="status" id="status">Pick a Sim button to start.</p>
+
+      <div class="fixedbar" id="fixedBar" hidden>
+        <span id="fixedBarText"></span>
+        <button id="clearFixedBtn" class="btn" type="button">Clear fixed hand</button>
+      </div>
+
+      <div class="layout">
+      <section class="table-wrap" aria-label="Blackjack simulator with ten simulated hands and one dealer">
+        <div class="sim-label">Simulator. Ten hands, stacked. Tap a hand to peek.</div>
+        <div class="dealer-area">
+          <div class="dealer-label">Dealer</div>
+          <div class="dealer-cards-row">
+            <span class="cards" id="dealerCards"></span>
+            <span class="row-total" id="dealerTotal"></span>
+          </div>
+        </div>
+        <div class="seats" id="seats"></div>
+        <p class="table-msg" id="tableMsg"></p>
+      </section>
+
+      <section class="charts" id="chartsWrap">
+        <div class="chart-block">
+          <h2>What it has learned</h2>
+          <div class="legend">
+            <span class="chip"><span class="sw H"></span>H = Hit</span>
+            <span class="chip"><span class="sw S"></span>S = Stand</span>
+            <span class="chip"><span class="sw D"></span>D = Double</span>
+            <span class="chip"><span class="sw D"></span>Ds = Double if allowed, otherwise Stand</span>
+            <span class="chip"><span class="sw D"></span>Dh = Double if allowed, otherwise Hit</span>
+            <span class="chip"><span class="sw P"></span>P = Split</span>
+            <span class="chip"><span class="sw R"></span>R = Late surrender, lose half the bet</span>
+            <span class="chip" id="misLegend" hidden><span class="sw mis"></span>red edge = differs from standard</span>
+            <span class="chip"><span class="sw fixed"></span>thick outline = fixed hand</span>
+            <span class="chip">Tap a cell for details.</span>
+          </div>
+          <div class="chart" id="learnedChart"></div>
+          <p class="matchline" id="matchLine">Not started yet.</p>
+        </div>
+        <div class="chart-block" id="stdBlock" hidden>
+          <h2>Standard basic strategy</h2>
+          <div class="legend">
+            <span class="chip">The standard chart.</span>
+            <span class="chip"><span class="sw D"></span>Ds = Double if allowed, otherwise Stand</span>
+            <span class="chip"><span class="sw D"></span>Dh = Double if allowed, otherwise Hit</span>
+            <span class="chip"><span class="sw mis"></span>red edge = the learner disagrees</span>
+          </div>
+          <div class="chart" id="stdChart"></div>
+          <p class="matchline">Rows are your hand and columns are the dealer card.</p>
+        </div>
+      </section>
+      </div>
+
+      <section class="stats" aria-label="Learning progress">
+        <div class="stat-grid">
+          <div class="stat"><div class="k">Rounds played</div><div class="v" id="stRounds">0</div></div>
+          <div class="stat"><div class="k">Hands played</div><div class="v" id="stHands">0</div></div>
+          <div class="stat"><div class="k">Win rate</div><div class="v" id="stWin">None</div></div>
+          <div class="stat"><div class="k">Total game EV per hand (scoring rounds, second half)</div><div class="v" id="stEv">None</div></div>
+          <div class="stat" id="statMatchWrap" hidden><div class="k">Chart matches standard</div><div class="v" id="stMatch">None</div></div>
+          <div class="stat"><div class="k">Moves that are experiments</div><div class="v" id="stEps">95%</div></div>
+          <div class="stat"><div class="k">Learning rate (average next step)</div><div class="v" id="stRate">0.0100</div></div>
+        </div>
+        <p class="curve-label">Win rate so far.</p>
+        <canvas id="curve" width="600" height="96"></canvas>
+        <p class="honest"><strong>Honest note:</strong> blackjack favors the house, so the agent learns which move <strong>loses the least</strong>.</p>
+        <p class="honest">Total game EV is measured on scoring rounds. One round in every ten is a scoring round, played with the learned moves only and with no exploring, and it teaches nothing. Only the second half of scoring rounds counts. The first half is left out because the agent is still learning. A dealer blackjack hand in a scoring round loses its bet before any decision, so it counts in the EV even though it teaches no move. A surrendered hand in a scoring round counts at half a bet lost. Fixed hand rounds do not count toward the total game EV.</p>
+      </section>
+
+      <section class="qpanel" id="qpanel" aria-label="Why it picks a move">
+        <h2 id="qTitle">Why does it pick that move?</h2>
+        <p class="qnote" id="qBody">Tap a cell to see its scores.</p>
+        <p class="qsummary" id="qSummary"></p>
+        <div class="qrows" id="qRows"></div>
+        <p class="qnote" id="qNote"></p>
+        <div class="fixarea" id="fixArea">
+          <span class="fixtext" id="fixText">Tap a cell to fix that hand.</span>
+          <button class="btn" id="fixBtn" type="button" hidden>Fix this starting hand</button>
+        </div>
+      </section>
+
+      <footer>
+        <p><strong>Rules:</strong> the dealer stands on all 17s, blackjack pays 3 to 2, doubling and splitting are allowed, split aces get one card each, and late surrender is allowed on the first two cards only and loses half the bet.</p>
+        <p><strong>How it learns:</strong> two score tables learn side by side and judge each move together. The learning rate starts at 0.01. Each step shrinks as a move is tried more, so scores settle instead of drifting. The rate shown for a move is the step its next update would use. A move is judged by the average of its real results, with no weight left on its starting guess.</p>
+      </footer>
+    </main>
+
+    <script>
+    (function () {
+      "use strict";
+
+      /* ================= cards & shoe ================= */
+      var SUITS = ["♠", "♥", "♦", "♣"];
+      function cardValue(rank) { return rank === 1 ? 11 : rank >= 10 ? 10 : rank; }
+      function makeCard(rank) { return { rank: rank, suit: SUITS[(Math.random() * 4) | 0] }; }
+      var deckSetting = "6";
+      /* Fixed internal starting rate for the decaying step schedule in
+         applyPendingUpdates. There is no audience facing control. */
+      var learningRate = 0.01;
+      var compareOn = false;
+      /* Fixed starting hand: null, or { key, row, up }. Fixing fixes the
+         hand TYPE and TOTAL plus the dealer upcard VALUE — not the exact
+         cards. The fixed starting hand is ALWAYS exactly two cards:
+         each deal picks a random valid two-card combo for that type and
+         total (see fixedPlayerCards). Three-or-more-card combinations
+         are never used as a starting hand — a hand only grows past two
+         cards by hitting during normal play. */
+      var fixedHand = null;
+
+      function buildShoe() {
+        if (deckSetting === "inf") return { inf: true, cards: null };
+        var decks = parseInt(deckSetting, 10), cards = [], d, r, s, i, j, tmp;
+        for (d = 0; d < decks; d++)
+          for (r = 1; r <= 13; r++)
+            for (s = 0; s < 4; s++) cards.push({ rank: r, suit: SUITS[s] });
+        for (i = cards.length - 1; i > 0; i--) {
+          j = (Math.random() * (i + 1)) | 0; tmp = cards[i]; cards[i] = cards[j]; cards[j] = tmp;
+        }
+        return { inf: false, cards: cards };
+      }
+      function draw(shoe) {
+        if (shoe.inf) return makeCard(1 + ((Math.random() * 13) | 0));
+        if (shoe.cards.length === 0) shoe.cards = buildShoe().cards;
+        return shoe.cards.pop();
+      }
+      /* Draw a card of one exact rank (used for the fixed starting hand):
+         pull a real card of that rank out of the shoe when there is one. */
+      function drawRank(shoe, rank) {
+        if (shoe.inf) return makeCard(rank);
+        for (var i = shoe.cards.length - 1; i >= 0; i--)
+          if (shoe.cards[i].rank === rank) return shoe.cards.splice(i, 1)[0];
+        return makeCard(rank);
+      }
+      /* Draw a card of one exact VALUE: value 10 is randomly a 10, J, Q
+         or K; value 11 is an ace; any other value is that rank. */
+      function drawValue(shoe, value) {
+        var rank;
+        if (value === 11) rank = 1;
+        else if (value === 10) rank = 10 + ((Math.random() * 4) | 0);
+        else rank = value;
+        return drawRank(shoe, rank);
+      }
+      /* A random valid starting hand for the fixed type/total — always
+         EXACTLY two cards, never more:
+         - pair: two cards of the pair value (8+8; two ten-value cards
+           for a pair of 10s; A+A for aces)
+         - soft: ace + the one card that makes the total (A+7 for 18)
+         - hard: a random combo of two different values summing to the
+           total, no aces — equal values would be a pair, a different
+           row, so 8+8 is never dealt for hard 16; 10+6 and 9+7 are.
+         Impossible multi-card piles (four aces plus a king and a 2,
+         say) can never appear here: they are not a starting hand any
+         normal deal could produce, and this function only ever
+         returns two cards. */
+      function fixedPlayerCards(shoe) {
+        var row = fixedHand.row, cards;
+        if (row.kind === "pair") {
+          cards = [drawValue(shoe, row.total), drawValue(shoe, row.total)];
+        } else if (row.kind === "soft") {
+          cards = [drawRank(shoe, 1), drawValue(shoe, row.total - 11)];
+        } else {
+          var combos = [], a, b;
+          for (a = 2; a <= 10; a++) {
+            b = row.total - a;
+            if (b >= 2 && b <= 10 && a < b) combos.push([a, b]);
+          }
+          var pick = combos[(Math.random() * combos.length) | 0];
+          cards = [drawValue(shoe, pick[0]), drawValue(shoe, pick[1])];
+          if (Math.random() < 0.5) cards.reverse();
+        }
+        /* Hard guard: a fixed starting hand is two cards, full stop. */
+        return cards.slice(0, 2);
+      }
+      function handTotal(cards) {
+        var t = 0, a = 0, i;
+        for (i = 0; i < cards.length; i++) { t += cardValue(cards[i].rank); if (cards[i].rank === 1) a++; }
+        while (t > 21 && a > 0) { t -= 10; a--; }
+        return { total: t, soft: a > 0 };
+      }
+      function isPair(cards) {
+        return cards.length === 2 && cardValue(cards[0].rank) === cardValue(cards[1].rank);
+      }
+
+      /* ================= Q-learning ================= */
+      var ACTION_LIST = ["H", "S", "D", "P", "R"];
+      var ACTION_NAME = { H: "Hit", S: "Stand", D: "Double", P: "Split", R: "Surrender" };
+      /* Double Q-learning keeps two score tables. A move is judged by
+         the average of the two, and each update trains only one table
+         while reading its bootstrap target from the other. */
+      var Q = [ {}, {} ], stateVisits = {};
+      /* Per-spot, per-move real outcomes: stateAct[key][action] =
+         { n, wins, losses, pushes, reward } — what actually happened
+         when that move was chosen in that spot. */
+      var stateAct = {};
+      var stats = null;
+
+      function freshStats() {
+        return { rounds: 0, initial: 0, finals: 0, wins: 0, losses: 0, pushes: 0, reward: 0, dealt: 0, money: 0, curve: [], exploreAvg: 0.95, evalRounds: 0, evHistM: [], evHistC: [], evTotalM: 0, evTotalC: 0, evCutMoney: 0, evCutCount: 0, evCutRounds: 0 };
+      }
+      stats = freshStats();
+
+      function stateKeyFor(cards, up) {
+        var ht = handTotal(cards);
+        if (isPair(cards)) return "pair:" + cardValue(cards[0].rank) + "|" + up;
+        if (ht.soft) return "soft:" + ht.total + "|" + up;
+        return "hard:" + ht.total + "|" + up;
+      }
+      function qEntry(t, key) {
+        var table = Q[t], e = table[key], a, i;
+        if (!e) {
+          e = { v: {}, n: {}, init: {} };
+          for (i = 0; i < ACTION_LIST.length; i++) {
+            a = ACTION_LIST[i];
+            /* Start slightly hopeful about every move, so untried moves
+               keep getting a chance until their real scores settle.
+               The starting guess is kept in init so qAvg can take it
+               back out once real results exist. */
+            e.v[a] = 0.1 + Math.random() * 0.1;
+            e.init[a] = e.v[a];
+            e.n[a] = 0;
+          }
+          table[key] = e;
+        }
+        return e;
+      }
+      /* The update step is learningRate / (1 + learningRate * tries),
+         which makes the stored score a weighted average that counts
+         the starting guess as phantomSamples fake results. At the
+         starting rate of 0.01 that is 99 phantom results at the
+         hopeful starting guess, and they wash out only as
+         99 / (99 + tries): a move tried a few hundred times still
+         carries most of the guess. Surrender really pays exactly
+         -0.5, yet its judged score sat near -0.18 at a pair of 8s
+         against an ace after millions of hands, and close calls
+         between moves with different try counts were decided by
+         leftover guess instead of by results. qAvg removes the
+         phantom results, so the judged score is the plain average
+         of what the move actually produced. An untried move keeps
+         its starting guess, so it still gets its chance. */
+      var phantomSamples = Math.round(1 / learningRate) - 1;
+      function qAvg(t, key, a) {
+        var e = qEntry(t, key), n = e.n[a];
+        if (n === 0) return e.v[a];
+        return ((phantomSamples + n) * e.v[a] - phantomSamples * e.init[a]) / n;
+      }
+      /* The score a move is judged by is the average of the two tables. */
+      function qVal(key, a) { return (qAvg(0, key, a) + qAvg(1, key, a)) / 2; }
+      function actStats(key, action) {
+        var per = stateAct[key];
+        if (!per) { per = {}; stateAct[key] = per; }
+        var s = per[action];
+        if (!s) { s = { n: 0, wins: 0, losses: 0, pushes: 0, reward: 0 }; per[action] = s; }
+        return s;
+      }
+      function recordOutcome(key, action, reward, result) {
+        var s = actStats(key, action);
+        s.n++;
+        s.reward += reward;
+        if (result === "win" || result === "blackjack") s.wins++;
+        else if (result === "push") s.pushes++;
+        else s.losses++;
+      }
+      var roundDec = 0, roundExp = 0;
+      /* Whether the most recent chooseAction pick was an experiment:
+         the move it made differs from the best scoring move. */
+      var lastPickExperiment = false;
+      /* Scoring rounds: every tenth round is played in eval mode.
+         The agent then makes only its best scoring moves, with no
+         random picks and no curiosity bonus, and the round teaches
+         nothing. The total game EV is measured from those rounds
+         only, so it prices the learned moves themselves instead of
+         mixing in the cost of exploring. Picking the scoring rounds
+         by the clock, before any cards are dealt, keeps the measure
+         honest: leaving out hands after seeing how they were played
+         would quietly drop the long, weak hands and flatter the EV. */
+      var evalMode = false;
+      function explorePct() { return Math.round(stats.exploreAvg * 100); }
+      /* The step the next update of one move would use, averaged over
+         the two tables: each table steps by
+         learningRate / (1 + learningRate * tries). */
+      function stepFor(key, a) {
+        var s = 0, t;
+        for (t = 0; t < 2; t++) {
+          var n = qEntry(t, key).n[a];
+          s += learningRate / (1 + learningRate * n);
+        }
+        return s / 2;
+      }
+      /* One current learning rate for the whole chart: the next step
+         of every tried move, weighted by how often that move has been
+         tried, so common spots count the most. Before anything is
+         tried it is the starting rate itself. */
+      function avgLearningRate() {
+        var num = 0, den = 0, t, key, e, i, a, n;
+        for (t = 0; t < 2; t++) {
+          for (key in Q[t]) {
+            e = Q[t][key];
+            for (i = 0; i < ACTION_LIST.length; i++) {
+              a = ACTION_LIST[i]; n = e.n[a];
+              if (n > 0) { num += (learningRate / (1 + learningRate * n)) * n; den += n; }
+            }
+          }
+        }
+        return den === 0 ? learningRate : num / den;
+      }
+      function fmtRate(x) {
+        if (x >= 0.001) return x.toFixed(4);
+        if (x >= 0.000001) return x.toFixed(6);
+        return x.toExponential(2);
+      }
+      function chooseAction(key, legal) {
+        var i, best, bv;
+        var greedy = greedyAction(key, legal);
+        if (evalMode) { lastPickExperiment = false; return greedy; }
+        var action;
+        if (Math.random() < 0.02) {
+          action = legal[(Math.random() * legal.length) | 0];
+        } else {
+          /* A move it has barely tried gets a bonus, so no move stays a
+             mystery for long; the bonus shrinks as the move is tried more. */
+          var visits = stateVisits[key] || 1;
+          best = legal[0]; bv = -Infinity;
+          for (i = 0; i < legal.length; i++) {
+            var a = legal[i];
+            var bonus = 1.6 * Math.sqrt(Math.log(visits + 1) / (actStats(key, a).n + 1));
+            var val = qVal(key, a);
+            if (val + bonus > bv) { bv = val + bonus; best = a; }
+          }
+          action = best;
+        }
+        roundDec++;
+        lastPickExperiment = action !== greedy;
+        if (lastPickExperiment) roundExp++;
+        return action;
+      }
+      function greedyAction(key, legal) {
+        var best = legal[0], bv = -Infinity, i;
+        for (i = 0; i < legal.length; i++) if (qVal(key, legal[i]) > bv) { bv = qVal(key, legal[i]); best = legal[i]; }
+        return best;
+      }
+      /* Updates are collected while a round is scored and applied once
+         at the end of the round: one update per spot and move per
+         round, aimed at the average of what that move produced in
+         that round. Ten seats landing on the same spot in one round
+         can no longer drag its score ten times in one direction. */
+      var pendingUpdates = [];
+      function queueUpdate(key, action, reward, terminal, nextKey) {
+        pendingUpdates.push({ key: key, action: action, reward: reward, terminal: terminal, nextKey: nextKey });
+      }
+      function applyPendingUpdates() {
+        var groups = {}, order = [], i, j, g, u, id;
+        for (i = 0; i < pendingUpdates.length; i++) {
+          u = pendingUpdates[i];
+          id = u.key + "|" + u.action;
+          g = groups[id];
+          if (!g) { g = { key: u.key, action: u.action, samples: [] }; groups[id] = g; order.push(g); }
+          g.samples.push(u);
+        }
+        pendingUpdates = [];
+        for (i = 0; i < order.length; i++) {
+          g = order[i];
+          /* Double Q-learning: one table learns, chosen at random, and
+             a hit is scored by the OTHER table's value of the spot it
+             lands in. Reading the target from the other table removes
+             the upward bias that a plain max target gives Hit. */
+          var t = Math.random() < 0.5 ? 0 : 1;
+          var mine = qEntry(t, g.key);
+          var sum = 0;
+          for (j = 0; j < g.samples.length; j++) {
+            var s = g.samples[j];
+            if (s.terminal || !s.nextKey) { sum += s.reward; continue; }
+            /* The spot a hit lands in is valued by the same corrected
+               averages the moves are judged by, so a hit is not scored
+               by leftover starting guesses either. */
+            var star = qAvg(t, s.nextKey, "H") >= qAvg(t, s.nextKey, "S") ? "H" : "S";
+            sum += qAvg(1 - t, s.nextKey, star);
+          }
+          var target = sum / g.samples.length;
+          /* The step shrinks as the move is tried more, so the score
+             becomes a long run average of everything the move has
+             produced instead of an average of only the last hundred
+             or so results. The step starts at 0.01. */
+          var step = learningRate / (1 + learningRate * mine.n[g.action]);
+          mine.v[g.action] += step * (target - mine.v[g.action]);
+          mine.n[g.action]++;
+        }
+      }
+
+      /* ================= simulation: one table, one dealer ================= */
+      var splitSeq = 0;
+      /* While fastForward is on, rounds still deal, learn and score
+         exactly as usual, but no animation steps are recorded. Forward
+         jumps run many rounds that are never shown, so recording
+         steps for them only slows the jump down. The last round of a
+         jump is played with it off, so the table can still animate. */
+      var fastForward = false;
+      function tally(fh) {
+        /* Dealer-blackjack hands are never tallied: no decision was made. */
+        if (fh.notCounted) return;
+        /* Scoring rounds are measurement only: their hands stay out
+           of the win rate and the hand counts. */
+        if (evalMode) return;
+        stats.finals++;
+        if (fh.result === "win" || fh.result === "blackjack") stats.wins++;
+        else if (fh.result === "push") stats.pushes++;
+        else stats.losses++;
+      }
+
+      function playHand(hand, hands, t, shoe, up) {
+        while (!hand.done) {
+          var ht = handTotal(hand.cards);
+          if (ht.total >= 21) { hand.done = true; break; }
+          var key = stateKeyFor(hand.cards, up);
+          if (!evalMode) stateVisits[key] = (stateVisits[key] || 0) + 1;
+          var legal = ["H", "S"];
+          if (hand.cards.length === 2 && !hand.fromSplitAces) legal.push("D");
+          if (isPair(hand.cards) && !hand.fromSplitAces && hands.length < 4) legal.push("P");
+          /* Late surrender is legal only as the first decision on the
+             initial two cards: never after a hit, double or split,
+             and never on a hand created by a split. Split hands carry
+             a non empty ancestors list, and any earlier decision on
+             this hand fills decisions, so both cases are excluded. */
+          if (hand.cards.length === 2 && hand.decisions.length === 0 &&
+              (!hand.ancestors || hand.ancestors.length === 0)) legal.push("R");
+          var action = chooseAction(key, legal);
+
+          if (action === "P") {
+            var id = ++splitSeq;
+            t.splitDecs.push({ id: id, key: key });
+            var isAces = cardValue(hand.cards[0].rank) === 11;
+            var anc = (hand.ancestors || []).concat(id);
+            var h1 = { cards: [hand.cards[0], draw(shoe)], bet: 1, fromSplitAces: isAces, done: isAces, decisions: [], ancestors: anc };
+            var h2 = { cards: [hand.cards[1], draw(shoe)], bet: 1, fromSplitAces: isAces, done: isAces, decisions: [], ancestors: anc };
+            var idx = hands.indexOf(hand);
+            hands.splice(idx, 1, h1, h2);
+            if (!fastForward) t.steps.push({ type: "action", hand: hand, action: "P", created: [h1, h2], snap1: h1.cards.slice(), snap2: h2.cards.slice() });
+            hand = h1;
+            continue;
+          }
+          var dec = { key: key, action: action, terminal: false, nextKey: null };
+          hand.decisions.push(dec);
+          if (action === "H") {
+            var c = draw(shoe);
+            hand.cards.push(c);
+            if (!fastForward) t.steps.push({ type: "action", hand: hand, action: "H", card: c });
+            if (handTotal(hand.cards).total >= 21) { hand.done = true; dec.terminal = true; }
+            else dec.nextKey = stateKeyFor(hand.cards, up);
+          } else if (action === "S") {
+            if (!fastForward) t.steps.push({ type: "action", hand: hand, action: "S" });
+            hand.done = true; dec.terminal = true;
+          } else if (action === "D") {
+            hand.bet = 2;
+            var c2 = draw(shoe);
+            hand.cards.push(c2);
+            if (!fastForward) t.steps.push({ type: "action", hand: hand, action: "D", card: c2 });
+            hand.done = true; dec.terminal = true;
+          } else if (action === "R") {
+            /* Surrender ends this hand at once. The scoring below
+               gives it a reward of -0.5 and no further cards are
+               drawn. Its only Q update is the surrender decision
+               itself, which is terminal, so nothing bootstraps
+               beyond it. */
+            if (!fastForward) t.steps.push({ type: "action", hand: hand, action: "R" });
+            hand.done = true; hand.surrendered = true; dec.terminal = true;
+          }
+        }
+      }
+
+      /* One round at one table: ten player hands, a single shared dealer hand. */
+      function simulateTable(shoe) {
+        var table = { seats: [], dealerCards: [], dealerSteps: [], dealerBJ: false, up: 0, countedHands: 0 };
+        var dUp, dHole;
+        if (fixedHand) {
+          /* Dealer shows the fixed upcard VALUE every round (a fixed 10
+             may be a 10, J, Q or K). The hole card stays random, but
+             never one that gives the dealer blackjack — that would end
+             every hand before the fixed spot is played. */
+          dUp = drawValue(shoe, fixedHand.up);
+          dHole = draw(shoe);
+          var guard = 0;
+          while (handTotal([dUp, dHole]).total === 21 && guard < 24) { dHole = draw(shoe); guard++; }
+          if (handTotal([dUp, dHole]).total === 21) dHole = drawRank(shoe, 2);
+        } else {
+          dUp = draw(shoe); dHole = draw(shoe);
+        }
+        var up = cardValue(dUp.rank);
+        table.up = up;
+        table.dealerCards = [dUp, dHole];
+        var dTot0 = handTotal(table.dealerCards).total;
+        table.dealerBJ = dTot0 === 21;
+        var i, seat, pc, pTot, fh, r;
+
+        for (i = 0; i < 10; i++) {
+          seat = { steps: [], finalHands: [], playerBJ: false, seatReward: 0, splitDecs: [], rootHand: null };
+          pc = fixedHand ? fixedPlayerCards(shoe) : [draw(shoe), draw(shoe)];
+          pTot = handTotal(pc).total;
+          if (table.dealerBJ) { /* Dealer blackjack ends every hand at once,
+               before any player decision, so it teaches nothing: no
+               tally and no Q update, and the win rate skips it too.
+               The money is still real, though, so the hand's result
+               (bet lost, or a push against a player 21) is kept in
+               moneyReward and counted by the total game EV. Leaving
+               these losses out while player blackjacks stayed in is
+               what made the total EV look positive. */
+            var bjMoney = pTot === 21 ? 0 : -1;
+            fh = { cards: pc, bet: 1, reward: bjMoney, result: "dealerbj", decisions: [], notCounted: true };
+            seat.notCounted = true;
+            seat.moneyReward = bjMoney;
+            seat.finalHands = [fh]; seat.rootHand = fh; seat.seatReward = 0;
+          } else if (pTot === 21) {
+            table.countedHands++;
+            seat.playerBJ = true;
+            fh = { cards: pc, bet: 1, reward: 1.5, result: "blackjack", decisions: [] };
+            seat.finalHands = [fh]; seat.rootHand = fh; seat.seatReward = 1.5; tally(fh);
+          } else {
+            table.countedHands++;
+            var root = { cards: pc.slice(), bet: 1, fromSplitAces: false, done: false, decisions: [], ancestors: [] };
+            seat.rootHand = root;
+            var hands = [root];
+            var hi = 0;
+            while (hi < hands.length) { playHand(hands[hi], hands, seat, shoe, up); hi++; }
+            seat.pendingHands = hands;
+          }
+          table.seats.push(seat);
+        }
+
+        if (!table.dealerBJ) {
+          while (handTotal(table.dealerCards).total < 17) {
+            var dc = draw(shoe);
+            table.dealerCards.push(dc);
+            if (!fastForward) table.dealerSteps.push({ type: "dealer", card: dc });
+          }
+        }
+        var dt = handTotal(table.dealerCards).total, dBust = dt > 21;
+
+        for (i = 0; i < table.seats.length; i++) {
+          seat = table.seats[i];
+          if (!seat.pendingHands) continue;
+          var seatHands = seat.pendingHands;
+          for (var j = 0; j < seatHands.length; j++) {
+            var hand = seatHands[j];
+            var tot = handTotal(hand.cards).total;
+            if (hand.surrendered) r = -0.5 * hand.bet;
+            else if (tot > 21) r = -hand.bet;
+            else if (dBust || tot > dt) r = hand.bet;
+            else if (tot < dt) r = -hand.bet;
+            else r = 0;
+            hand.reward = r;
+            hand.result = hand.surrendered ? "surrender" : (tot > 21 ? "bust" : (r > 0 ? "win" : (r < 0 ? "lose" : "push")));
+            seat.seatReward += r;
+            seat.finalHands.push(hand);
+            tally(hand);
+            /* A move that ends the hand is scored by the hand's result.
+               A hit is scored by the value of the spot it lands in, so
+               good follow-up spots make the hit look good too. The
+               scores are queued here and learned once, at the end of
+               the round, by applyPendingUpdates. */
+            for (var di = 0; di < hand.decisions.length; di++) {
+              var dec = hand.decisions[di];
+              var isTerm = dec.terminal || di === hand.decisions.length - 1;
+              if (!evalMode) {
+                queueUpdate(dec.key, dec.action, r, isTerm, isTerm ? null : dec.nextKey);
+                recordOutcome(dec.key, dec.action, r, hand.result);
+              }
+            }
+          }
+          for (var si = 0; si < seat.splitDecs.length; si++) {
+            var sd = seat.splitDecs[si], sum = 0;
+            for (var k = 0; k < seatHands.length; k++)
+              if (seatHands[k].ancestors.indexOf(sd.id) >= 0) sum += seatHands[k].reward;
+            if (!evalMode) {
+              queueUpdate(sd.key, "P", sum, true, null);
+              recordOutcome(sd.key, "P", sum, sum > 0 ? "win" : (sum < 0 ? "lose" : "push"));
+            }
+          }
+          seat.pendingHands = null;
+        }
+        /* The round's real money result across all ten seats,
+           dealer blackjack hands included, for the total game EV. */
+        table.money = 0;
+        for (i = 0; i < table.seats.length; i++) {
+          var mse = table.seats[i];
+          table.money += mse.notCounted ? (mse.moneyReward || 0) : mse.seatReward;
+        }
+
+        /* One learning step per spot and move for the whole round. */
+        applyPendingUpdates();
+        return table;
+      }
+
+      function runOneRound() {
+        var shoe = buildShoe();
+        roundDec = 0; roundExp = 0;
+        var table = simulateTable(shoe);
+        if (roundDec > 0) stats.exploreAvg = stats.exploreAvg * 0.9 + (roundExp / roundDec) * 0.1;
+        /* A round always counts as dealt. Hands played and the win
+           rate count scored hands only, but the total game EV counts
+           every dealt hand, dealer blackjack losses included. */
+        stats.rounds++;
+        stats.initial += (typeof table.countedHands === "number" ? table.countedHands : 10);
+        stats.dealt += 10;
+        stats.money += table.money || 0;
+        var sr = 0, i;
+        for (i = 0; i < table.seats.length; i++) sr += table.seats[i].seatReward;
+        stats.reward += sr;
+        var wr = stats.wins + stats.losses > 0 ? (stats.wins / (stats.wins + stats.losses)) * 100 : 0;
+        stats.curve.push(wr);
+        if (stats.curve.length > 400) stats.curve.shift();
+        /* Every tenth round, one scoring round is played behind the
+           scenes for the total game EV. Its money and its ten hands
+           are remembered so the EV can use only the second half of
+           scoring rounds. The first half is the early learning phase
+           and is dropped. evCutMoney and evCutCount are the totals
+           of the scoring rounds fully inside the first half, and
+           evCutRounds is how many scoring rounds those are. The cut
+           advances by one scoring round every two, so it can be kept
+           up in one step here instead of resumming the history on
+           every refresh. When the scoring round count is odd, the
+           middle scoring round is split in half: half of its hands
+           and half of its money fall on each side. Fixed hand rounds
+           never produce a scoring round at all: a fixed hand is a
+           focused test of one spot, not representative play, so its
+           money and hands stay out of the total game EV. The fixed
+           rounds themselves still learn and tally normally above. */
+        if (!fixedHand && stats.rounds % 10 === 0) {
+          evalMode = true;
+          var etable = simulateTable(buildShoe());
+          evalMode = false;
+          stats.evalRounds++;
+          stats.evHistM.push(etable.money || 0);
+          stats.evHistC.push(10);
+          stats.evTotalM += etable.money || 0;
+          stats.evTotalC += 10;
+          var newCut = Math.floor(stats.evalRounds / 2);
+          while (stats.evCutRounds < newCut) {
+            stats.evCutMoney += stats.evHistM[stats.evCutRounds];
+            stats.evCutCount += stats.evHistC[stats.evCutRounds];
+            stats.evCutRounds++;
+          }
+        }
+        return table;
+      }
+
+      /* ================= table rendering ================= */
+      var seatsEl = document.getElementById("seats");
+      var dealerCardsEl = document.getElementById("dealerCards");
+      var dealerTotalEl = document.getElementById("dealerTotal");
+      var tableMsgEl = document.getElementById("tableMsg");
+      var seatViews = [];
+
+      function rankLabel(rank) { return rank === 1 ? "A" : rank === 11 ? "J" : rank === 12 ? "Q" : rank === 13 ? "K" : String(rank); }
+      function cardEl(card, faceDown) {
+        var el = document.createElement("span");
+        if (faceDown) { el.className = "card back"; el.innerHTML = "<b>&nbsp;</b>"; return el; }
+        el.className = "card" + (card.suit === "♥" || card.suit === "♦" ? " red" : "");
+        el.innerHTML = "<b>" + rankLabel(card.rank) + "</b><i>" + card.suit + "</i>";
+        return el;
+      }
+      function fmtSigned(n) {
+        var s = Number.isInteger(n) ? String(Math.abs(n)) : Math.abs(n).toFixed(1);
+        return (n > 0 ? "+" : n < 0 ? "−" : "") + (n === 0 ? "0" : s);
+      }
+      /* EV is shown as a percentage of the bet with four decimal
+         places: a score of +1 is a full bet won, so it shows as
+         +100.0000%, and the usual house edge shows as about -0.5000%. */
+      function fmtEvPct(ev) {
+        var p = Math.abs(ev * 100).toFixed(4);
+        if (p === "0.0000") return "0.0000%";
+        return (ev > 0 ? "+" : "−") + p + "%";
+      }
+      function totalText(cards) {
+        var ht = handTotal(cards);
+        if (ht.total > 21) return ht.total + " bust";
+        if (ht.soft && ht.total !== 21) return "Soft " + ht.total;
+        return String(ht.total);
+      }
+
+      function buildSeats() {
+        seatsEl.innerHTML = "";
+        seatViews = [];
+        for (var i = 0; i < 10; i++) {
+          var seat = document.createElement("div");
+          seat.className = "seat";
+          /* Tap a layer to keep it lifted and peek at its cards; tap
+             it again, or tap another layer, to put it back. */
+          seat.addEventListener("click", function () {
+            var was = seat.classList.contains("raised");
+            for (var s = 0; s < seatsEl.children.length; s++) seatsEl.children[s].classList.remove("raised");
+            if (!was) seat.classList.add("raised");
+          });
+          seat.innerHTML =
+            '<div class="seat-top"><span class="seat-name">Hand ' + (i + 1) + '</span><span class="seat-score"></span></div>' +
+            '<div class="player-hands"></div>';
+          seatsEl.appendChild(seat);
+          seatViews.push({
+            score: seat.querySelector(".seat-score"),
+            handsEl: seat.querySelector(".player-hands"),
+            disp: new Map()
+          });
+        }
+      }
+      function makeDispHand(view, handObj, cards) {
+        var row = document.createElement("div");
+        row.className = "phand";
+        row.innerHTML = '<span class="cards"></span><span class="row-total"></span><span class="tag"></span><span class="badge"></span>';
+        view.handsEl.appendChild(row);
+        var d = {
+          el: row,
+          cardsEl: row.querySelector(".cards"),
+          totalEl: row.querySelector(".row-total"),
+          tagEl: row.querySelector(".tag"),
+          badgeEl: row.querySelector(".badge"),
+          cards: cards.slice()
+        };
+        for (var i = 0; i < d.cards.length; i++) d.cardsEl.appendChild(cardEl(d.cards[i], false));
+        d.totalEl.textContent = totalText(d.cards);
+        view.disp.set(handObj, d);
+        return d;
+      }
+      function renderDealerDeal(table) {
+        dealerCardsEl.innerHTML = "";
+        dealerCardsEl.appendChild(cardEl(table.dealerCards[0], false));
+        dealerCardsEl.appendChild(cardEl(table.dealerCards[1], true));
+        dealerTotalEl.textContent = "shows " + rankLabel(table.dealerCards[0].rank);
+        tableMsgEl.textContent = "";
+      }
+      function renderSeatDeal(view, seat) {
+        view.disp.clear();
+        view.handsEl.innerHTML = "";
+        view.score.textContent = "";
+        view.score.className = "seat-score";
+        /* Deal only the two cards the hand was dealt. The simulation
+           has already run to the end, so rootHand.cards is the FINAL
+           hand, grown in place by every hit and double. Showing it
+           whole here would print each hit card once at deal time and
+           again when its action step appends it. The hit and double
+           cards are appended one by one by applyActionStep. Split
+           hands never had this problem: they render from the snap1
+           and snap2 snapshots taken when the split happened. */
+        var d = makeDispHand(view, seat.rootHand, seat.rootHand.cards.slice(0, 2));
+        if (seat.playerBJ) d.tagEl.textContent = "Blackjack!";
+      }
+      function renderPlaceholder() {
+        dealerCardsEl.innerHTML = "";
+        dealerCardsEl.appendChild(cardEl(null, true));
+        dealerCardsEl.appendChild(cardEl(null, true));
+        dealerTotalEl.textContent = "";
+        tableMsgEl.textContent = "Waiting to start.";
+        for (var i = 0; i < 10; i++) {
+          var view = seatViews[i];
+          view.disp.clear();
+          view.handsEl.innerHTML = '<div class="waiting">Waiting to start…</div>';
+          view.score.textContent = "";
+          view.score.className = "seat-score";
+        }
+      }
+      function applyActionStep(view, step) {
+        var d = view.disp.get(step.hand), nd;
+        if (step.action === "P") {
+          if (d) { d.el.remove(); view.disp.delete(step.hand); }
+          nd = makeDispHand(view, step.created[0], step.snap1);
+          nd.tagEl.textContent = "Split";
+          var nd2 = makeDispHand(view, step.created[1], step.snap2);
+          nd2.tagEl.textContent = "Split";
+          return;
+        }
+        if (!d) return;
+        if (step.action === "H") {
+          d.cards.push(step.card);
+          d.cardsEl.appendChild(cardEl(step.card, false));
+          d.totalEl.textContent = totalText(d.cards);
+          d.tagEl.textContent = "Hit";
+        } else if (step.action === "D") {
+          d.cards.push(step.card);
+          d.cardsEl.appendChild(cardEl(step.card, false));
+          d.totalEl.textContent = totalText(d.cards);
+          d.tagEl.textContent = "Double";
+        } else if (step.action === "S") {
+          d.tagEl.textContent = "Stand";
+        } else if (step.action === "R") {
+          d.tagEl.textContent = "Surrender";
+        }
+      }
+      function applyReveal(table) {
+        /* Reveal only the two cards the dealer was dealt. The hit cards
+           are appended one by one by applyDealerStep; showing the full
+           final hand here would duplicate every hit card on screen
+           while the total still counted each card once. */
+        dealerCardsEl.innerHTML = "";
+        for (var i = 0; i < 2 && i < table.dealerCards.length; i++) dealerCardsEl.appendChild(cardEl(table.dealerCards[i], false));
+        dealerTotalEl.textContent = totalText(table.dealerCards.slice(0, 2));
+      }
+      function applyDealerStep(table, step, drawnCount) {
+        dealerCardsEl.appendChild(cardEl(step.card, false));
+        dealerTotalEl.textContent = totalText(table.dealerCards.slice(0, 2 + drawnCount));
+      }
+      function applySeatSettle(view, seat) {
+        for (var i = 0; i < seat.finalHands.length; i++) {
+          var fh = seat.finalHands[i], d = view.disp.get(fh);
+          if (!d) continue;
+          d.totalEl.textContent = totalText(fh.cards) + (fh.bet === 2 ? " · doubled" : "");
+          var b = d.badgeEl;
+          b.className = "badge show " + (fh.result === "dealerbj" ? (fh.reward === 0 ? "push" : "lose") : fh.result);
+          if (fh.result === "dealerbj") b.textContent = fh.reward === 0 ? "Push 0" : "Lose " + fmtSigned(fh.reward);
+          else if (fh.result === "surrender") { b.className = "badge show lose"; b.textContent = "Surrender " + fmtSigned(fh.reward); }
+          else if (fh.result === "win") b.textContent = "Win " + fmtSigned(fh.reward);
+          else if (fh.result === "blackjack") b.textContent = "Blackjack " + fmtSigned(fh.reward);
+          else if (fh.result === "push") b.textContent = "Push 0";
+          else if (fh.result === "bust") b.textContent = "Bust " + fmtSigned(fh.reward);
+          else b.textContent = "Lose " + fmtSigned(fh.reward);
+        }
+        if (seat.notCounted) {
+          var mr = seat.moneyReward || 0;
+          view.score.textContent = fmtSigned(mr);
+          view.score.className = "seat-score" + (mr > 0 ? " pos" : mr < 0 ? " neg" : "");
+        } else {
+          view.score.textContent = fmtSigned(seat.seatReward);
+          view.score.className = "seat-score" + (seat.seatReward > 0 ? " pos" : seat.seatReward < 0 ? " neg" : "");
+        }
+      }
+      function applyTableSettle(table) {
+        var dt = handTotal(table.dealerCards).total;
+        dealerTotalEl.textContent = table.dealerBJ ? "Blackjack" : totalText(table.dealerCards);
+        for (var i = 0; i < 10; i++) applySeatSettle(seatViews[i], table.seats[i]);
+        if (table.dealerBJ) tableMsgEl.textContent = "Dealer blackjack ends every hand at once.";
+        else if (dt > 21) tableMsgEl.textContent = "Dealer busts with " + dt + ".";
+        else tableMsgEl.textContent = "Dealer finishes with " + dt + ".";
+      }
+
+      function buildFrames(table) {
+        var frames = [], i, k;
+        frames.push(function () {
+          renderDealerDeal(table);
+          for (var j = 0; j < 10; j++) renderSeatDeal(seatViews[j], table.seats[j]);
+        });
+        var actionLists = table.seats.map(function (s) { return s.steps.filter(function (x) { return x.type === "action"; }); });
+        var maxA = Math.max.apply(null, actionLists.map(function (l) { return l.length; }).concat([0]));
+        for (k = 0; k < maxA; k++) {
+          (function (kk) {
+            frames.push(function () {
+              for (var j = 0; j < 10; j++) if (actionLists[j][kk]) applyActionStep(seatViews[j], actionLists[j][kk]);
+            });
+          })(k);
+        }
+        frames.push(function () { applyReveal(table); });
+        for (k = 0; k < table.dealerSteps.length; k++) {
+          (function (kk) {
+            frames.push(function () { applyDealerStep(table, table.dealerSteps[kk], kk + 1); });
+          })(k);
+        }
+        frames.push(function () {
+          applyTableSettle(table);
+          refreshAll();
+        });
+        return frames;
+      }
+
+      /* ================= standard basic strategy ================= */
+      var COLS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+      /* Standard basic strategy, one token per dealer upcard (2
+         through ace). A double is only possible on the first two
+         cards, so every double cell carries the move to use when
+         doubling is not allowed: Ds doubles and otherwise stands
+         (soft 18 against 3 to 6, soft 19 against 6), and Dh doubles
+         and otherwise hits (the hard 9, 10 and 11 doubles, the soft
+         13 to 17 doubles, and a pair of 5s played as hard 10). */
+      var STD_ROWS = {
+        "hard:8": "H H H H H H H H H H", "hard:9": "H Dh Dh Dh Dh H H H H H", "hard:10": "Dh Dh Dh Dh Dh Dh Dh Dh H H", "hard:11": "Dh Dh Dh Dh Dh Dh Dh Dh Dh H",
+        "hard:12": "H H S S S H H H H H", "hard:13": "S S S S S H H H H H", "hard:14": "S S S S S H H H H H", "hard:15": "S S S S S H H H R H",
+        "hard:16": "S S S S S H H R R R", "hard:17": "S S S S S S S S S S",
+        "soft:13": "H H H Dh Dh H H H H H", "soft:14": "H H H Dh Dh H H H H H", "soft:15": "H H Dh Dh Dh H H H H H", "soft:16": "H H Dh Dh Dh H H H H H",
+        "soft:17": "H Dh Dh Dh Dh H H H H H", "soft:18": "S Ds Ds Ds Ds S S H H H", "soft:19": "S S S S Ds S S S S S", "soft:20": "S S S S S S S S S S",
+        "pair:2": "P P P P P P H H H H", "pair:3": "P P P P P P H H H H", "pair:4": "H H H P P H H H H H", "pair:5": "Dh Dh Dh Dh Dh Dh Dh Dh H H",
+        "pair:6": "P P P P P H H H H H", "pair:7": "P P P P P P H H H H", "pair:8": "P P P P P P P P P P", "pair:9": "P P P P P S P P S S",
+        "pair:10": "S S S S S S S S S S", "pair:11": "P P P P P P P P P P"
+      };
+      var ROW_DEFS = [];
+      (function () {
+        var tt;
+        for (tt = 8; tt <= 17; tt++) ROW_DEFS.push({ kind: "hard", total: tt, label: tt === 17 ? "17+" : String(tt), base: "hard:" + tt, group: tt === 8 ? "Hard totals" : null });
+        for (tt = 13; tt <= 20; tt++) ROW_DEFS.push({ kind: "soft", total: tt, label: "A," + (tt - 11), base: "soft:" + tt, group: tt === 13 ? "Soft totals" : null });
+        [2, 3, 4, 5, 6, 7, 8, 9, 10, 11].forEach(function (v, i) {
+          ROW_DEFS.push({ kind: "pair", total: v, label: v === 11 ? "A,A" : v + "," + v, base: "pair:" + v, group: i === 0 ? "Pairs" : null });
+        });
+      })();
+      function legalForRow(kind) { return kind === "pair" ? ["H", "S", "D", "P", "R"] : ["H", "S", "D", "R"]; }
+      function stdLetter(base, up) { return STD_ROWS[base].split(" ")[COLS.indexOf(up)]; }
+
+      var learnedCells = {}, stdCells = {};
+      function buildChart(el, store) {
+        var corner = document.createElement("div");
+        corner.className = "corner";
+        corner.textContent = "You \\ Dealer";
+        el.appendChild(corner);
+        COLS.forEach(function (c) {
+          var h = document.createElement("div");
+          h.className = "colh";
+          h.textContent = c === 11 ? "A" : String(c);
+          el.appendChild(h);
+        });
+        ROW_DEFS.forEach(function (row) {
+          if (row.group) {
+            var g = document.createElement("div");
+            g.className = "ghead";
+            g.textContent = row.group;
+            el.appendChild(g);
+          }
+          var rh = document.createElement("div");
+          rh.className = "rowh";
+          rh.textContent = row.label;
+          el.appendChild(rh);
+          COLS.forEach(function (up) {
+            var key = row.base + "|" + up;
+            var b = document.createElement("button");
+            b.type = "button";
+            b.className = "cell";
+            b.setAttribute("aria-label", describeState(row, up));
+            b.addEventListener("click", function () { showQPanel(row, up); });
+            el.appendChild(b);
+            store[key] = b;
+          });
+        });
+      }
+      function describeState(row, up) {
+        var d = up === 11 ? "an ace" : "a " + up;
+        if (row.kind === "hard") return "Hard " + row.total + " against dealer showing " + d;
+        if (row.kind === "soft") return "Soft " + row.total + " (" + row.label.replace(",", " and ") + ") against dealer showing " + d;
+        return "Pair " + row.label + " against dealer showing " + d;
+      }
+      function refreshCharts() {
+        var match = 0, total = 0;
+        ROW_DEFS.forEach(function (row) {
+          var legal = legalForRow(row.kind);
+          COLS.forEach(function (up) {
+            var key = row.base + "|" + up;
+            var bestAction = greedyAction(key, legal);
+            /* Surrender is a real learned move now. The chart shows R
+               only when surrender itself is the best scoring move. */
+            var letter = bestAction;
+            /* A double only exists on the first two cards, so a
+               learned double is labelled with what the agent would
+               do at this spot with more cards, when doubling is off
+               the table: Ds when standing scores better than
+               hitting here, Dh when hitting scores better. The cell
+               keeps the blue double colour either way. */
+            if (bestAction === "D") letter = qVal(key, "S") >= qVal(key, "H") ? "Ds" : "Dh";
+            var std = stdLetter(row.base, up);
+            var lc = learnedCells[key], sc = stdCells[key];
+            lc.textContent = letter;
+            lc.className = "cell " + letter.charAt(0) + ((stateVisits[key] || 0) > 0 ? "" : " unseen");
+            sc.textContent = std;
+            sc.className = "cell " + std.charAt(0);
+            var mis = letter !== std;
+            /* Mismatch highlighting is part of the comparison — it only
+               shows while the standard chart is switched on. */
+            if (compareOn && mis) { lc.classList.add("mis"); sc.classList.add("mis"); }
+            if (selectedKey === key) { lc.classList.add("sel"); sc.classList.add("sel"); }
+            if (fixedHand && fixedHand.key === key) { lc.classList.add("fixed"); sc.classList.add("fixed"); }
+            total++;
+            if (!mis) match++;
+          });
+        });
+        var pct = Math.round((match / total) * 100);
+        document.getElementById("stMatch").innerHTML = stats.rounds === 0 ? "None" : pct + "%";
+        var ml = document.getElementById("matchLine");
+        if (!compareOn) {
+          ml.textContent = stats.rounds === 0
+            ? "Not started yet."
+            : "Turn on the standard chart to compare.";
+        } else {
+          ml.textContent = stats.rounds === 0
+            ? "Not started yet."
+            : "It matches standard on " + match + " of " + total + " cells (" + pct + "%).";
+        }
+        return pct;
+      }
+
+      /* ================= Q panel: per-cell detail ================= */
+      var selectedKey = null, selectedRow = null, selectedUp = null;
+      function showQPanel(row, up) {
+        selectedRow = row; selectedUp = up;
+        selectedKey = row.base + "|" + up;
+        renderQPanel();
+        refreshCharts();
+        document.getElementById("qpanel").scrollIntoView({ block: "nearest", behavior: "smooth" });
+      }
+      function fmtPct(w, l) {
+        var d = w + l;
+        return d === 0 ? "None" : Math.round((w / d) * 100) + "%";
+      }
+      function fmtAvg(s) {
+        return s.n === 0 ? "None" : fmtEvPct(s.reward / s.n);
+      }
+      /* Surrender is a real learned move. Every surrender pays
+         exactly -0.5, so its learned score settles at -0.5, and it
+         becomes the pick only when it scores better than the other
+         moves at this spot. */
+      function renderQPanel() {
+        if (!selectedRow) return;
+        var row = selectedRow, up = selectedUp, key = selectedKey;
+        var legal = legalForRow(row.kind);
+        var best = greedyAction(key, legal);
+        var surrenderBest = best === "R";
+        document.getElementById("qTitle").textContent = describeState(row, up);
+        document.getElementById("qBody").textContent = "";
+
+        /* Situation summary across every move tried in this spot. */
+        var tot = { n: 0, wins: 0, losses: 0, pushes: 0, reward: 0 }, i, a;
+        for (i = 0; i < ACTION_LIST.length; i++) {
+          var s0 = actStats(key, ACTION_LIST[i]);
+          tot.n += s0.n; tot.wins += s0.wins; tot.losses += s0.losses; tot.pushes += s0.pushes; tot.reward += s0.reward;
+        }
+        var sumEl = document.getElementById("qSummary");
+        if (tot.n === 0) {
+          sumEl.innerHTML = "This spot has <strong>not come up yet</strong>.";
+        } else {
+          sumEl.innerHTML = "This spot has <strong>" + tot.n + " decisions</strong> and the current pick is <strong>" +
+            ACTION_NAME[best] + "</strong>.";
+        }
+
+        var rowsEl = document.getElementById("qRows");
+        rowsEl.innerHTML = "";
+        for (i = 0; i < legal.length; i++) {
+          a = legal[i];
+          var s = actStats(key, a);
+          var qv = qVal(key, a);
+          var div = document.createElement("div");
+          div.className = "qrow" + (a === best ? " best" : "");
+          var pctW = Math.max(4, Math.min(100, (qv + 2) / 4 * 100));
+          var barColor = a === "R" ? "var(--ink)" : "var(--c" + a + ")";
+          div.innerHTML =
+            '<span class="an">' + ACTION_NAME[a] + (a === best ? " ✓" : "") + "</span>" +
+            '<span class="qbar"><span style="left:0;width:' + pctW + '%;background:' + barColor + '"></span></span>' +
+            '<span class="qv">EV ' + fmtEvPct(qv) + " · tried " + s.n + "× · win rate " +
+            fmtPct(s.wins, s.losses) + " · avg " + fmtAvg(s) + " · learning rate " + fmtRate(stepFor(key, a)) + "</span>";
+          rowsEl.appendChild(div);
+        }
+        /* Split is only ever a first two cards pair move; for non pair rows
+           say so instead of silently leaving it out. */
+        var note = "";
+        if (row.kind !== "pair") note = "Split needs a pair. ";
+        if (best === "D") {
+          var fbStand = qVal(key, "S") >= qVal(key, "H");
+          note += "Double needs the first two cards. With more cards the pick is " + (fbStand ? "Stand" : "Hit") +
+            ", so the chart shows D" + (fbStand ? "s" : "h") + ". ";
+        }
+        if (surrenderBest) note += "Surrender scores best here, so the chart shows R. Every surrender loses half the bet. ";
+        if (tot.n >= 5000) note += "This spot has settled, so the pick rarely changes now. ";
+        else if (tot.n >= 200) note += "This spot is still settling, so the pick may still change. ";
+        else if (tot.n > 0) note += "This spot is still new, so the pick will move a lot. ";
+        document.getElementById("qNote").textContent = note + "EV is the learned score for each move. Surrender is offered only on the first two cards.";
+        renderFixArea();
+      }
+
+      /* ================= fixed starting hand ================= */
+      function fixedDescribe() {
+        return fixedHand ? describeState(fixedHand.row, fixedHand.up) : "";
+      }
+      function renderFixArea() {
+        var btn = document.getElementById("fixBtn");
+        var txt = document.getElementById("fixText");
+        var bar = document.getElementById("fixedBar");
+        if (!btn || !txt || !bar) return;
+        if (fixedHand) {
+          bar.hidden = false;
+          document.getElementById("fixedBarText").innerHTML =
+            "<strong>Fixed hand:</strong> " + fixedDescribe() + " at every seat each round.";
+        } else {
+          bar.hidden = true;
+        }
+        if (fixedHand && selectedKey === fixedHand.key) {
+          txt.innerHTML = "<strong>This spot is fixed.</strong>";
+          btn.hidden = false;
+          btn.textContent = "Clear fixed hand";
+          btn.setAttribute("data-mode", "clear");
+        } else if (selectedRow) {
+          txt.innerHTML = fixedHand
+            ? "You can switch the fix to this cell."
+            : "Fix it to play this hand every round.";
+          btn.hidden = false;
+          btn.textContent = "Fix this starting hand & run it";
+          btn.setAttribute("data-mode", "fix");
+        } else {
+          txt.textContent = "Tap a cell to fix that hand.";
+          btn.hidden = true;
+        }
+      }
+      function setFixedAndRun() {
+        if (!selectedRow || sim.active) return;
+        fixedHand = { key: selectedKey, row: selectedRow, up: selectedUp };
+        refreshCharts();
+        renderFixArea();
+        /* Fixing a hand runs it: a 1,000 round sim with the fixed
+           hand at every seat. */
+        startSim(1000);
+      }
+      function clearFixedHand() {
+        if (!fixedHand) return;
+        fixedHand = null;
+        refreshCharts();
+        renderFixArea();
+        updateStatus("Fixed hand cleared.");
+      }
+
+      /* ================= stats & curve ================= */
+      function refreshStats() {
+        document.getElementById("stRounds").textContent = stats.rounds;
+        document.getElementById("stHands").textContent = stats.initial;
+        var decided = stats.wins + stats.losses;
+        document.getElementById("stWin").innerHTML = decided === 0 ? "None"
+          : (stats.wins / decided * 100).toFixed(1) + "% <small>(" + stats.wins + "W · " + stats.losses + "L · " + stats.pushes + "P)</small>";
+        var evEl = document.getElementById("stEv");
+        /* Total game EV per hand, measured on scoring rounds only
+           and using only the second half of them. Dealer blackjack
+           hands are part of the money in each scoring round, so
+           they count here even though they teach no move. */
+        var secondMoney, secondCount;
+        if (stats.evalRounds % 2 === 0) {
+          secondMoney = stats.evTotalM - stats.evCutMoney;
+          secondCount = stats.evTotalC - stats.evCutCount;
+        } else {
+          secondMoney = stats.evTotalM - stats.evCutMoney - 0.5 * (stats.evHistM[stats.evCutRounds] || 0);
+          secondCount = stats.evTotalC - stats.evCutCount - 0.5 * (stats.evHistC[stats.evCutRounds] || 0);
+        }
+        if (stats.dealt === 0 || secondCount <= 0) { evEl.textContent = "None"; evEl.className = "v"; }
+        else {
+          var ev = secondMoney / secondCount;
+          evEl.textContent = fmtEvPct(ev);
+          evEl.className = "v" + (ev < 0 ? " neg" : "");
+        }
+        document.getElementById("stEps").textContent = stats.rounds === 0 ? "95%" : explorePct() + "%";
+        document.getElementById("stRate").textContent = fmtRate(avgLearningRate());
+      }
+      function drawCurve() {
+        var cv = document.getElementById("curve");
+        var dpr = window.devicePixelRatio || 1;
+        var w = cv.clientWidth, h = 96;
+        if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+        var ctx = cv.getContext("2d");
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        var dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        var y50 = h * (1 - (50 - 30) / 40); /* scale: 30% at bottom, 70% at top */
+        ctx.strokeStyle = dark ? "#55645a" : "#a9b8ab";
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.moveTo(0, y50); ctx.lineTo(w, y50); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = dark ? "#9db0a2" : "#5c6a61";
+        ctx.font = "11px sans-serif";
+        ctx.fillText("50%", 4, y50 - 4);
+        var data = stats.curve;
+        if (data.length < 2) {
+          ctx.font = "13px sans-serif";
+          ctx.fillText("The curve appears once rounds are being played.", 4, 22);
+          return;
+        }
+        ctx.strokeStyle = dark ? "#57c785" : "#0d6e42";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (var i = 0; i < data.length; i++) {
+          var x = (i / Math.max(399, data.length - 1)) * (w - 8) + 4;
+          var v = Math.max(30, Math.min(70, data[i]));
+          var y = h * (1 - (v - 30) / 40);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        ctx.lineWidth = 1;
+      }
+      function refreshAll() {
+        refreshStats();
+        refreshCharts();
+        drawCurve();
+        if (selectedRow) renderQPanel();
+      }
+
+      /* ================= controls & sim runs =================
+         There is no Start, Pause or speed control. Tapping a Sim
+         button runs exactly that many rounds and then stops on its
+         own. A run opens at a watchable 1.5 seconds per round, then
+         speeds up round by round; once the pace passes what anyone
+         can follow, the table switches to a ghost afterimage
+         animation while the rounds continue in fast batches behind
+         it; near the end it slows back down so the last rounds are
+         real, watchable hands again. The whole run lasts about 11
+         seconds for 1,000 rounds up to about 28 seconds for
+         1,000,000. */
+      var running = false;
+      var anim = { frames: [], idx: 0, timer: null };
+      var sim = { active: false, total: 0, startRounds: 0, t0: 0, dur: 0, tA: 0, tB: 0, vC: 8, timer: null, ghostTimer: null, lastRefresh: 0 };
+      var resetBtn = document.getElementById("resetBtn");
+      var statusEl = document.getElementById("status");
+      var progWrap = document.getElementById("progWrap");
+      var progFill = document.getElementById("progFill");
+      var tableWrapEl = document.querySelector(".table-wrap");
+      var simBtns = ["sim1000Btn", "sim10000Btn", "sim100000Btn", "sim1000000Btn"].map(function (id) { return document.getElementById(id); });
+      function syncResetBtn() { resetBtn.disabled = running; }
+      function setSimDisabled(dis) { simBtns.forEach(function (b) { if (b) b.disabled = dis; }); }
+      function simDone() { return stats.rounds - sim.startRounds; }
+
+      function updateStatus(extra) {
+        if (sim.active) { updateProgress(); return; }
+        if (extra) { statusEl.textContent = extra; return; }
+        statusEl.textContent = stats.rounds === 0
+          ? "Pick a Sim button to start."
+          : "Done. " + stats.rounds.toLocaleString("en-US") + " rounds played in total.";
+      }
+      function updateProgress() {
+        var done = Math.min(simDone(), sim.total);
+        var pct = sim.total ? Math.floor((done / sim.total) * 100) : 0;
+        progFill.style.width = pct + "%";
+        statusEl.textContent = "Simulating " + done.toLocaleString("en-US") + " of " +
+          sim.total.toLocaleString("en-US") + " rounds (" + pct + "%).";
+      }
+
+      /* Play one round's frames spread over totalMs, then call cb. */
+      function playFrames(frames, totalMs, cb) {
+        var i = 0;
+        var per = Math.max(16, Math.round(totalMs / Math.max(6, frames.length + 2)));
+        (function step() {
+          if (!sim.active) return;
+          if (i >= frames.length) { cb(); return; }
+          frames[i++]();
+          anim.timer = setTimeout(step, per);
+        })();
+      }
+      function playVisibleRound(intervalMs) {
+        var table = runOneRound();
+        updateProgress();
+        playFrames(buildFrames(table), intervalMs, simTick);
+      }
+
+      /* The run's state machine, called after every visible round
+         and every ghost batch. Phase by rounds left and clock:
+         opening stretch at visible speed while the clock is in the
+         first part of the run and more than vC rounds remain; the
+         ghost batch phase for the bulk in the middle; the last vC
+         rounds visible again, slowing back down. */
+      function simTick() {
+        if (!sim.active) return;
+        var remaining = sim.total - simDone();
+        if (remaining <= 0) { finishSim(); return; }
+        var now = performance.now();
+        if (remaining > sim.vC && now - sim.t0 < sim.tA) {
+          var u = Math.min(1, (now - sim.t0) / sim.tA);
+          /* 1.5s per round easing down to 0.15s. */
+          playVisibleRound(1500 * Math.pow(0.1, u));
+        } else if (remaining > sim.vC) {
+          ghostStep();
+        } else {
+          /* Last rounds: 0.16s easing back up to about 1.3s. */
+          var u2 = Math.max(0, 1 - remaining / sim.vC);
+          playVisibleRound(160 * Math.pow(1300 / 160, u2));
+        }
+      }
+
+      /* ---------- ghost phase ----------
+         Fake fast-motion frames: random cards flicker on the table
+         while the real rounds run in batches behind them. Nothing
+         shown here is a real hand, and the ghost CSS smears it past
+         recognition anyway: heavy blur, streaks, no ranks, no
+         totals, nothing an audience could read. */
+      var GHOST_TAGS = ["Hit", "Stand", "Double", "Split", ""];
+      /* The flicker reschedules itself at a random 45 to 110ms, so
+         the blur never settles into a rhythm anyone can follow. */
+      function ghostFlicker() {
+        if (!sim.active) { sim.ghostTimer = null; return; }
+        renderGhostFrame();
+        sim.ghostTimer = setTimeout(ghostFlicker, 45 + Math.random() * 65);
+      }
+      function renderGhostFrame() {
+        dealerCardsEl.innerHTML = "";
+        dealerCardsEl.appendChild(cardEl(makeCard(1 + ((Math.random() * 13) | 0)), false));
+        dealerCardsEl.appendChild(cardEl(null, true));
+        dealerTotalEl.textContent = "";
+        for (var i = 0; i < 10; i++) {
+          var view = seatViews[i];
+          view.disp.clear();
+          view.handsEl.innerHTML = "";
+          var row = document.createElement("div");
+          row.className = "phand";
+          row.innerHTML = '<span class="cards"></span><span class="row-total"></span><span class="tag"></span><span class="badge"></span>';
+          var cardsEl = row.querySelector(".cards");
+          var n = 2 + ((Math.random() * 3) | 0), j;
+          for (j = 0; j < n; j++) cardsEl.appendChild(cardEl(makeCard(1 + ((Math.random() * 13) | 0)), false));
+          row.querySelector(".tag").textContent = GHOST_TAGS[(Math.random() * GHOST_TAGS.length) | 0];
+          view.handsEl.appendChild(row);
+          var sc = ((Math.random() * 5) | 0) - 2;
+          view.score.textContent = fmtSigned(sc * 0.5);
+          view.score.className = "seat-score" + (sc > 0 ? " pos" : sc < 0 ? " neg" : "");
+        }
+        tableMsgEl.textContent = "Fast motion. The rounds are flying by too fast to follow.";
+      }
+      function stopGhost() {
+        fastForward = false;
+        tableWrapEl.classList.remove("ghosting");
+        if (sim.ghostTimer) { clearTimeout(sim.ghostTimer); sim.ghostTimer = null; }
+      }
+      function ghostStep() {
+        tableWrapEl.classList.add("ghosting");
+        renderGhostFrame();
+        if (!sim.ghostTimer) sim.ghostTimer = setTimeout(ghostFlicker, 45 + Math.random() * 65);
+        fastForward = true;
+        (function batch() {
+          if (!sim.active) return;
+          var target = sim.total - sim.vC;
+          var remain = target - simDone();
+          var now = performance.now();
+          if (remain <= 0) {
+            /* The bulk is done. Keep the afterimage flickering until
+               the run's clock reaches the slow-down stretch, so the
+               total run time stays in the planned range even when
+               the batches finish early. */
+            if (now - sim.t0 < sim.tB) { sim.timer = setTimeout(batch, 120); return; }
+            stopGhost();
+            simTick();
+            return;
+          }
+          /* Size each batch to finish the bulk by the slow-down
+             point, but never block the page for long: a batch stops
+             after about 55ms of work and yields. */
+          var timeLeft = sim.tB - now;
+          var chunk = timeLeft > 200 ? Math.ceil(remain * 50 / timeLeft) : remain;
+          chunk = Math.max(25, Math.min(chunk, 20000, remain));
+          var sliceStart = performance.now(), n = 0;
+          while (n < chunk) {
+            runOneRound();
+            n++;
+            if ((n & 255) === 0 && performance.now() - sliceStart > 55) break;
+          }
+          updateProgress();
+          if (now - sim.lastRefresh > 200) { sim.lastRefresh = now; refreshAll(); }
+          sim.timer = setTimeout(batch, 30);
+        })();
+      }
+
+      function startSim(total) {
+        if (sim.active) return;
+        sim.active = true;
+        running = true;
+        sim.total = total;
+        sim.startRounds = stats.rounds;
+        sim.t0 = performance.now();
+        /* About 11s for 1,000 rounds, about 28s for 1,000,000. */
+        sim.dur = 11000 + 17000 * (Math.log10(total) - 3) / 3;
+        sim.tA = sim.dur * 0.36;
+        sim.tB = sim.dur * 0.74;
+        sim.vC = Math.max(5, Math.min(16, Math.round(sim.dur / 1800)));
+        sim.lastRefresh = 0;
+        progWrap.hidden = false;
+        progFill.style.width = "0%";
+        setSimDisabled(true);
+        syncResetBtn();
+        updateProgress();
+        simTick();
+      }
+      function finishSim() {
+        stopGhost();
+        sim.active = false;
+        running = false;
+        setSimDisabled(false);
+        syncResetBtn();
+        progFill.style.width = "100%";
+        refreshAll();
+        statusEl.textContent = "Done. Simulated " + sim.total.toLocaleString("en-US") + " rounds. " +
+          stats.rounds.toLocaleString("en-US") + " rounds played in total.";
+      }
+      document.getElementById("sim1000Btn").addEventListener("click", function () { startSim(1000); });
+      document.getElementById("sim10000Btn").addEventListener("click", function () { startSim(10000); });
+      document.getElementById("sim100000Btn").addEventListener("click", function () { startSim(100000); });
+      document.getElementById("sim1000000Btn").addEventListener("click", function () { startSim(1000000); });
+      document.getElementById("compareToggle").addEventListener("change", function (ev) {
+        compareOn = ev.target.checked;
+        document.getElementById("stdBlock").hidden = !compareOn;
+        document.getElementById("statMatchWrap").hidden = !compareOn;
+        document.getElementById("misLegend").hidden = !compareOn;
+        document.getElementById("chartsWrap").className = "charts" + (compareOn ? " compare" : "");
+        refreshCharts();
+        updateStatus(compareOn ? "Standard chart shown." : "Standard chart hidden.");
+      });
+      document.getElementById("deckSel").addEventListener("change", function (ev) {
+        deckSetting = ev.target.value;
+        updateStatus("Deck count changed.");
+      });
+      document.getElementById("fixBtn").addEventListener("click", function () {
+        if (this.getAttribute("data-mode") === "clear") clearFixedHand();
+        else setFixedAndRun();
+      });
+      document.getElementById("clearFixedBtn").addEventListener("click", function () { clearFixedHand(); });
+      resetBtn.addEventListener("click", function () {
+        if (running) return;
+        stopGhost();
+        if (anim.timer) clearTimeout(anim.timer);
+        if (sim.timer) clearTimeout(sim.timer);
+        sim.active = false;
+        Q = [ {}, {} ]; stateVisits = {}; stateAct = {}; stats = freshStats(); splitSeq = 0; pendingUpdates = [];
+        anim = { frames: [], idx: 0, timer: null };
+        progWrap.hidden = true;
+        buildSeats();
+        renderPlaceholder();
+        selectedKey = null; selectedRow = null; selectedUp = null;
+        fixedHand = null;
+        renderFixArea();
+        document.getElementById("qTitle").textContent = "Why does it pick that move?";
+        document.getElementById("qBody").textContent = "Tap a cell to see its scores.";
+        document.getElementById("qSummary").innerHTML = "";
+        document.getElementById("qRows").innerHTML = "";
+        document.getElementById("qNote").textContent = "";
+        refreshAll();
+        updateStatus();
+      });
+      window.addEventListener("resize", drawCurve);
+
+      /* ================= init ================= */
+      buildSeats();
+      renderPlaceholder();
+      buildChart(document.getElementById("learnedChart"), learnedCells);
+      buildChart(document.getElementById("stdChart"), stdCells);
+      renderFixArea();
+      syncResetBtn();
+      refreshAll();
+      updateStatus();
+    })();
+    </script>
+  </body>
+</html>
