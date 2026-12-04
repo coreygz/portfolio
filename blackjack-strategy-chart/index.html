@@ -101,10 +101,11 @@
         box-shadow: var(--shadow);
       }
       .btn.primary-reset:disabled { border-color: var(--line); }
-      /* The four Sim buttons are the primary action now: one tap runs
+      /* The Sim buttons are the primary action now: one tap runs
          exactly that many rounds and stops on its own. */
       .btn.sim {
         background: var(--accent); border-color: var(--accent); color: var(--accent-ink);
+        width: 212px; flex: none;
         min-height: 54px; padding: 12px 18px;
         font-size: 16.5px; font-weight: 800; border-radius: 11px; letter-spacing: 0.01em;
         font-variant-numeric: tabular-nums; white-space: nowrap;
@@ -403,10 +404,9 @@
       </header>
 
       <section class="controls" aria-label="Controls">
-        <button id="sim1000Btn" class="btn sim">Sim 1,000 rounds</button>
-        <button id="sim10000Btn" class="btn sim">Sim 10,000 rounds</button>
-        <button id="sim100000Btn" class="btn sim">Sim 100,000 rounds</button>
-        <button id="sim1000000Btn" class="btn sim">Sim 1,000,000 rounds</button>
+        <button id="sim100Btn" class="btn sim">Train 100 rounds</button>
+        <button id="sim10000Btn" class="btn sim">Train 10k rounds</button>
+        <button id="sim1000000Btn" class="btn sim">Train 1M rounds</button>
         <button id="resetBtn" class="btn primary-reset">Reset</button>
         <label class="switch">
           <input type="checkbox" id="compareToggle" />
@@ -425,7 +425,7 @@
         </label>
       </section>
       <div class="progress" id="progWrap" hidden><div class="progress-fill" id="progFill"></div></div>
-      <p class="status" id="status">Pick a Sim button to start.</p>
+      <p class="status" id="status">Pick a Train button to start.</p>
 
       <div class="fixedbar" id="fixedBar" hidden>
         <span id="fixedBarText"></span>
@@ -484,6 +484,7 @@
           <div class="stat"><div class="k">Hands played</div><div class="v" id="stHands">0</div></div>
           <div class="stat"><div class="k">Win rate</div><div class="v" id="stWin">None</div></div>
           <div class="stat"><div class="k">Total game EV per hand (scoring rounds, second half)</div><div class="v" id="stEv">None</div></div>
+          <div class="stat"><div class="k">Total std per hand (scoring rounds, second half)</div><div class="v" id="stStd">None</div></div>
           <div class="stat" id="statMatchWrap" hidden><div class="k">Chart matches standard</div><div class="v" id="stMatch">None</div></div>
           <div class="stat"><div class="k">Moves that are experiments</div><div class="v" id="stEps">95%</div></div>
           <div class="stat"><div class="k">Learning rate (average next step)</div><div class="v" id="stRate">0.0100</div></div>
@@ -622,7 +623,7 @@
       var stats = null;
 
       function freshStats() {
-        return { rounds: 0, initial: 0, finals: 0, wins: 0, losses: 0, pushes: 0, reward: 0, dealt: 0, money: 0, curve: [], exploreAvg: 0.95, evalRounds: 0, evHistM: [], evHistC: [], evTotalM: 0, evTotalC: 0, evCutMoney: 0, evCutCount: 0, evCutRounds: 0 };
+        return { rounds: 0, initial: 0, finals: 0, wins: 0, losses: 0, pushes: 0, reward: 0, dealt: 0, money: 0, curve: [], exploreAvg: 0.95, evalRounds: 0, evHistM: [], evHistC: [], evHistSq: [], evTotalM: 0, evTotalC: 0, evTotalSq: 0, evCutMoney: 0, evCutCount: 0, evCutSq: 0, evCutRounds: 0 };
       }
       stats = freshStats();
 
@@ -676,16 +677,26 @@
         var per = stateAct[key];
         if (!per) { per = {}; stateAct[key] = per; }
         var s = per[action];
-        if (!s) { s = { n: 0, wins: 0, losses: 0, pushes: 0, reward: 0 }; per[action] = s; }
+        if (!s) { s = { n: 0, wins: 0, losses: 0, pushes: 0, reward: 0, sq: 0 }; per[action] = s; }
+        if (typeof s.sq !== "number") s.sq = 0;
         return s;
       }
       function recordOutcome(key, action, reward, result) {
         var s = actStats(key, action);
         s.n++;
         s.reward += reward;
+        s.sq += reward * reward;
         if (result === "win" || result === "blackjack") s.wins++;
         else if (result === "push") s.pushes++;
         else s.losses++;
+      }
+      function stdFromAct(s) {
+        if (!s || s.n === 0) return null;
+        var avg = s.reward / s.n;
+        var avgSq = (s.sq || 0) / s.n;
+        var v = avgSq - avg * avg;
+        if (v < 0) v = 0;
+        return Math.sqrt(v);
       }
       var roundDec = 0, roundExp = 0;
       /* Whether the most recent chooseAction pick was an experiment:
@@ -1053,21 +1064,160 @@
           evalMode = true;
           var etable = simulateTable(buildShoe());
           evalMode = false;
+          var eSq = 0;
+          for (var ei = 0; ei < etable.seats.length; ei++) {
+            var eseat = etable.seats[ei];
+            var erv = eseat.notCounted ? (eseat.moneyReward || 0) : eseat.seatReward;
+            eSq += erv * erv;
+          }
           stats.evalRounds++;
           stats.evHistM.push(etable.money || 0);
           stats.evHistC.push(10);
+          stats.evHistSq.push(eSq);
           stats.evTotalM += etable.money || 0;
           stats.evTotalC += 10;
+          stats.evTotalSq += eSq;
           var newCut = Math.floor(stats.evalRounds / 2);
           while (stats.evCutRounds < newCut) {
             stats.evCutMoney += stats.evHistM[stats.evCutRounds];
             stats.evCutCount += stats.evHistC[stats.evCutRounds];
+            stats.evCutSq += stats.evHistSq[stats.evCutRounds] || 0;
             stats.evCutRounds++;
           }
         }
         return table;
       }
 
+      /* ================= sound effects =================
+         Two soft, quiet sounds, made with Web Audio, on by
+         default with no mute switch. The chart tick plays only
+         when the learned chart actually changes: refreshCharts
+         compares every cell's letter with the one it showed last
+         time and calls sfxTick once when at least one cell has
+         flipped to a new best action. When no cell changes, there
+         is no tick. There is no separate ghost phase sound: the
+         same tick plays for chart changes during the fast ghost
+         phase, while the chart changes behind the blur, and for
+         the first refresh after the ghost phase ends. The deal
+         swish plays when a round's cards are dealt, and only
+         during the visible slow phases: it is called from the
+         deal frame that buildFrames builds for a visible round,
+         and ghost phase batches never build frames, so the swish
+         never plays there. The swish is much quieter than the
+         tick. During the ghost phase a continuous soft swish
+         loops quietly in the background, like cards rushing by,
+         and stops the moment the ghost phase ends. There are no
+         win or lose sounds. The context is created and resumed
+         from the Sim button tap (a user gesture). */
+      var audioCtx = null;
+      var lastTickAt = 0;
+      function ensureAudio() {
+        if (!audioCtx) {
+          var AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) { try { audioCtx = new AC(); } catch (e) { audioCtx = null; } }
+        }
+        if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+        return audioCtx;
+      }
+      /* One light, gentle tick: a very short, quiet sine blip
+         that fades almost at once. Ticks closer than 120ms
+         together merge into one, so a burst of flips reported by
+         a single refresh is still just one soft sound. */
+      function sfxTick() {
+        if (!audioCtx) return;
+        var now = performance.now();
+        if (now - lastTickAt < 120) return;
+        lastTickAt = now;
+        var ctx = audioCtx, t = ctx.currentTime;
+        var osc = ctx.createOscillator();
+        osc.type = "sine"; osc.frequency.value = 1180;
+        var gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(0.028, t + 0.008);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(t); osc.stop(t + 0.08);
+      }
+      /* One very light, gentle swish for the deal: a short burst
+         of band passed noise that sweeps downward, like cards
+         sliding across felt. Its peak gain (0.005) is under a
+         fifth of the tick's (0.028), so it always sits clearly
+         softer than the chart tick. It is called only from the
+         deal frame of a visible round, and the fastForward guard
+         keeps it silent during ghost phase batches even if a
+         frame were ever built there. */
+      var noiseBuffer = null;
+      var lastSwishAt = 0;
+      function getNoiseBuffer(ctx) {
+        if (noiseBuffer) return noiseBuffer;
+        var len = Math.floor(ctx.sampleRate * 0.3);
+        noiseBuffer = ctx.createBuffer(1, len, ctx.sampleRate);
+        var data = noiseBuffer.getChannelData(0);
+        for (var i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+        return noiseBuffer;
+      }
+      function sfxDealSwish() {
+        if (!audioCtx || fastForward) return;
+        var now = performance.now();
+        if (now - lastSwishAt < 120) return;
+        lastSwishAt = now;
+        var ctx = audioCtx, t = ctx.currentTime;
+        var src = ctx.createBufferSource();
+        src.buffer = getNoiseBuffer(ctx);
+        var filter = ctx.createBiquadFilter();
+        filter.type = "bandpass"; filter.Q.value = 0.9;
+        filter.frequency.setValueAtTime(2600, t);
+        filter.frequency.exponentialRampToValueAtTime(700, t + 0.16);
+        var gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(0.005, t + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+        src.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
+        src.start(t); src.stop(t + 0.22);
+      }
+      /* A continuous soft swish for the ghost phase: a looping
+         noise source through a band pass filter whose frequency
+         slowly wanders up and down, like cards rushing by without
+         pause. Its gain (0.004) is very low, even below the deal
+         swish's peak, so it stays a faint background wash under
+         the chart tick. startGhostSwish is idempotent, and
+         stopGhostSwish fades it out quickly and disconnects it,
+         so it never outlives the ghost phase. */
+      var ghostSwish = null;
+      function startGhostSwish() {
+        if (!audioCtx || ghostSwish) return;
+        var ctx = audioCtx, t = ctx.currentTime;
+        var src = ctx.createBufferSource();
+        src.buffer = getNoiseBuffer(ctx);
+        src.loop = true;
+        var filter = ctx.createBiquadFilter();
+        filter.type = "bandpass"; filter.Q.value = 0.7;
+        filter.frequency.setValueAtTime(1400, t);
+        var lfo = ctx.createOscillator();
+        lfo.type = "sine"; lfo.frequency.value = 0.35;
+        var lfoGain = ctx.createGain();
+        lfoGain.gain.value = 500;
+        lfo.connect(lfoGain); lfoGain.connect(filter.frequency);
+        var gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(0.004, t + 0.4);
+        src.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
+        src.start(t); lfo.start(t);
+        ghostSwish = { src: src, lfo: lfo, gain: gain };
+      }
+      function stopGhostSwish() {
+        if (!ghostSwish) return;
+        var gs = ghostSwish;
+        ghostSwish = null;
+        var t = audioCtx ? audioCtx.currentTime : 0;
+        try {
+          gs.gain.gain.cancelScheduledValues(t);
+          gs.gain.gain.setValueAtTime(Math.max(gs.gain.gain.value, 0.0001), t);
+          gs.gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+          gs.src.stop(t + 0.2);
+          gs.lfo.stop(t + 0.2);
+        } catch (e) { /* already stopped */ }
+      }
       /* ================= table rendering ================= */
       var seatsEl = document.getElementById("seats");
       var dealerCardsEl = document.getElementById("dealerCards");
@@ -1094,6 +1244,12 @@
         var p = Math.abs(ev * 100).toFixed(4);
         if (p === "0.0000") return "0.0000%";
         return (ev > 0 ? "+" : "−") + p + "%";
+      }
+      /* Std is shown as a plain decimal number with four decimal
+         places (for example 1.1234), not as a percentage. */
+      function fmtStd(std) {
+        if (std === null || typeof std === "undefined" || isNaN(std)) return "None";
+        return std.toFixed(4);
       }
       function totalText(cards) {
         var ht = handTotal(cards);
@@ -1257,6 +1413,11 @@
       function buildFrames(table) {
         var frames = [], i, k;
         frames.push(function () {
+          /* The deal frame of a visible round: the soft deal swish
+             plays here, so it sounds exactly when the cards land.
+             Ghost phase batches never build frames, so no swish
+             plays during the fast ghost phase. */
+          sfxDealSwish();
           renderDealerDeal(table);
           for (var j = 0; j < 10; j++) renderSeatDeal(seatViews[j], table.seats[j]);
         });
@@ -1354,8 +1515,14 @@
         if (row.kind === "soft") return "Soft " + row.total + " (" + row.label.replace(",", " and ") + ") against dealer showing " + d;
         return "Pair " + row.label + " against dealer showing " + d;
       }
+      /* The letter each learned cell showed at the last refresh.
+         A cell that flips to a different letter is a chart change,
+         and one change (or several in the same refresh) earns one
+         soft tick. The first refresh only fills this in, so opening
+         the page stays silent. */
+      var prevLetters = {};
       function refreshCharts() {
-        var match = 0, total = 0;
+        var match = 0, total = 0, chartChanged = false;
         ROW_DEFS.forEach(function (row) {
           var legal = legalForRow(row.kind);
           COLS.forEach(function (up) {
@@ -1371,6 +1538,8 @@
                hitting here, Dh when hitting scores better. The cell
                keeps the blue double colour either way. */
             if (bestAction === "D") letter = qVal(key, "S") >= qVal(key, "H") ? "Ds" : "Dh";
+            if (typeof prevLetters[key] === "string" && prevLetters[key] !== letter) chartChanged = true;
+            prevLetters[key] = letter;
             var std = stdLetter(row.base, up);
             var lc = learnedCells[key], sc = stdCells[key];
             lc.textContent = letter;
@@ -1399,6 +1568,11 @@
             ? "Not started yet."
             : "It matches standard on " + match + " of " + total + " cells (" + pct + "%).";
         }
+        /* The chart changed during learning: one soft tick. This
+           includes changes that happened during the ghost phase
+           and the first refresh after it ends: the same tick plays
+           whenever a cell flips, and nothing when none does. */
+        if (chartChanged) sfxTick();
         return pct;
       }
 
@@ -1455,10 +1629,11 @@
           div.className = "qrow" + (a === best ? " best" : "");
           var pctW = Math.max(4, Math.min(100, (qv + 2) / 4 * 100));
           var barColor = a === "R" ? "var(--ink)" : "var(--c" + a + ")";
+          var aStd = stdFromAct(s);
           div.innerHTML =
             '<span class="an">' + ACTION_NAME[a] + (a === best ? " ✓" : "") + "</span>" +
             '<span class="qbar"><span style="left:0;width:' + pctW + '%;background:' + barColor + '"></span></span>' +
-            '<span class="qv">EV ' + fmtEvPct(qv) + " · tried " + s.n + "× · win rate " +
+            '<span class="qv">EV ' + fmtEvPct(qv) + " · std " + fmtStd(aStd) + " · tried " + s.n + "× · win rate " +
             fmtPct(s.wins, s.losses) + " · avg " + fmtAvg(s) + " · learning rate " + fmtRate(stepFor(key, a)) + "</span>";
           rowsEl.appendChild(div);
         }
@@ -1537,23 +1712,34 @@
         document.getElementById("stWin").innerHTML = decided === 0 ? "None"
           : (stats.wins / decided * 100).toFixed(1) + "% <small>(" + stats.wins + "W · " + stats.losses + "L · " + stats.pushes + "P)</small>";
         var evEl = document.getElementById("stEv");
+        var stdEl = document.getElementById("stStd");
         /* Total game EV per hand, measured on scoring rounds only
            and using only the second half of them. Dealer blackjack
            hands are part of the money in each scoring round, so
            they count here even though they teach no move. */
-        var secondMoney, secondCount;
+        var secondMoney, secondCount, secondSq;
         if (stats.evalRounds % 2 === 0) {
           secondMoney = stats.evTotalM - stats.evCutMoney;
           secondCount = stats.evTotalC - stats.evCutCount;
+          secondSq = stats.evTotalSq - stats.evCutSq;
         } else {
           secondMoney = stats.evTotalM - stats.evCutMoney - 0.5 * (stats.evHistM[stats.evCutRounds] || 0);
           secondCount = stats.evTotalC - stats.evCutCount - 0.5 * (stats.evHistC[stats.evCutRounds] || 0);
+          secondSq = stats.evTotalSq - stats.evCutSq - 0.5 * ((stats.evHistSq && stats.evHistSq[stats.evCutRounds]) || 0);
         }
-        if (stats.dealt === 0 || secondCount <= 0) { evEl.textContent = "None"; evEl.className = "v"; }
+        if (stats.dealt === 0 || secondCount <= 0) { evEl.textContent = "None"; evEl.className = "v"; if (stdEl) { stdEl.textContent = "None"; stdEl.className = "v"; } }
         else {
           var ev = secondMoney / secondCount;
           evEl.textContent = fmtEvPct(ev);
           evEl.className = "v" + (ev < 0 ? " neg" : "");
+          if (stdEl) {
+            var avgSqT = secondSq / secondCount;
+            var varT = avgSqT - ev * ev;
+            if (varT < 0) varT = 0;
+            var totalStd = Math.sqrt(varT);
+            stdEl.textContent = fmtStd(totalStd);
+            stdEl.className = "v";
+          }
         }
         document.getElementById("stEps").textContent = stats.rounds === 0 ? "95%" : explorePct() + "%";
         document.getElementById("stRate").textContent = fmtRate(avgLearningRate());
@@ -1603,23 +1789,37 @@
       /* ================= controls & sim runs =================
          There is no Start, Pause or speed control. Tapping a Sim
          button runs exactly that many rounds and then stops on its
-         own. A run opens at a watchable 1.5 seconds per round, then
-         speeds up round by round; once the pace passes what anyone
-         can follow, the table switches to a ghost afterimage
-         animation while the rounds continue in fast batches behind
-         it; near the end it slows back down so the last rounds are
-         real, watchable hands again. The whole run lasts about 11
-         seconds for 1,000 rounds up to about 28 seconds for
-         1,000,000. */
+         own. A run opens at a watchable 1.5 seconds per round and
+         then speeds up round by round; the ramp down toward 0.05
+         seconds per round lasts about one second longer than it
+         used to, so the audience watches many rounds flipping by
+         quickly while the cards are still readable; once the pace
+         passes what anyone can follow, the table switches to a
+         ghost afterimage animation while the rounds continue in
+         fast batches behind it; near the end it slows back down
+         so the last rounds are real, watchable hands again. The
+         ghost stretch scales up with the round count. A 100
+         round run is short enough to skip the ghost entirely, so
+         its ramp just runs longer, easing from 1.5 seconds per
+         round down to 0.05 seconds per round with real cards on
+         the table the whole way. Every one of the 100 rounds is a
+         real visible round: once the ramp reaches its fastest
+         pace the run simply keeps playing visible rounds at 0.05
+         seconds each until only the slow finish is left, so the
+         round counter climbs by one every round and never jumps.
+         A 1,000 round run plays about its first 20 rounds
+         visibly on the same ramp, then runs the rest silently in
+         the background with no ghost phase at all, then slows
+         back down for the same seven round finish. */
       var running = false;
       var anim = { frames: [], idx: 0, timer: null };
-      var sim = { active: false, total: 0, startRounds: 0, t0: 0, dur: 0, tA: 0, tB: 0, vC: 8, timer: null, ghostTimer: null, lastRefresh: 0 };
+      var sim = { active: false, total: 0, startRounds: 0, t0: 0, dur: 0, tA: 0, tB: 0, ghostDur: 0, vC: 7, timer: null, ghostTimer: null, lastRefresh: 0, noGhost: false, silentBulk: false, visibleFirst: 0 };
       var resetBtn = document.getElementById("resetBtn");
       var statusEl = document.getElementById("status");
       var progWrap = document.getElementById("progWrap");
       var progFill = document.getElementById("progFill");
       var tableWrapEl = document.querySelector(".table-wrap");
-      var simBtns = ["sim1000Btn", "sim10000Btn", "sim100000Btn", "sim1000000Btn"].map(function (id) { return document.getElementById(id); });
+      var simBtns = ["sim100Btn", "sim10000Btn", "sim1000000Btn"].map(function (id) { return document.getElementById(id); });
       function syncResetBtn() { resetBtn.disabled = running; }
       function setSimDisabled(dis) { simBtns.forEach(function (b) { if (b) b.disabled = dis; }); }
       function simDone() { return stats.rounds - sim.startRounds; }
@@ -1628,14 +1828,14 @@
         if (sim.active) { updateProgress(); return; }
         if (extra) { statusEl.textContent = extra; return; }
         statusEl.textContent = stats.rounds === 0
-          ? "Pick a Sim button to start."
+          ? "Pick a Train button to start."
           : "Done. " + stats.rounds.toLocaleString("en-US") + " rounds played in total.";
       }
       function updateProgress() {
         var done = Math.min(simDone(), sim.total);
         var pct = sim.total ? Math.floor((done / sim.total) * 100) : 0;
         progFill.style.width = pct + "%";
-        statusEl.textContent = "Simulating " + done.toLocaleString("en-US") + " of " +
+        statusEl.textContent = "Training " + done.toLocaleString("en-US") + " of " +
           sim.total.toLocaleString("en-US") + " rounds (" + pct + "%).";
       }
 
@@ -1657,26 +1857,55 @@
       }
 
       /* The run's state machine, called after every visible round
-         and every ghost batch. Phase by rounds left and clock:
+         and every bulk batch. Phase by rounds left and clock:
          opening stretch at visible speed while the clock is in the
          first part of the run and more than vC rounds remain; the
-         ghost batch phase for the bulk in the middle; the last vC
-         rounds visible again, slowing back down. */
+         bulk phase for the middle (the ghost afterimage on the big
+         runs, silent background rounds on a 1,000 round run once
+         its first visible rounds are done, and on a no ghost 100
+         round run visible rounds at the fastest pace instead);
+         the last vC rounds visible again, slowing back down. */
       function simTick() {
         if (!sim.active) return;
         var remaining = sim.total - simDone();
         if (remaining <= 0) { finishSim(); return; }
         var now = performance.now();
-        if (remaining > sim.vC && now - sim.t0 < sim.tA) {
-          var u = Math.min(1, (now - sim.t0) / sim.tA);
-          /* 1.5s per round easing down to 0.15s. */
-          playVisibleRound(1500 * Math.pow(0.1, u));
+        if (remaining > sim.vC && sim.silentBulk && simDone() >= sim.visibleFirst) {
+          /* A 1,000 round run: the first rounds played visibly,
+             and the bulk now runs silently in the background. No
+             ghost phase: the table simply keeps showing the last
+             visible round while the hidden rounds play out. */
+          silentStep();
+        } else if (remaining > sim.vC && (now - sim.t0 < sim.tA || (sim.silentBulk && simDone() < sim.visibleFirst))) {
+          var elapsed = now - sim.t0;
+          /* The ramp runs over the whole opening stretch, easing
+             1.5s per round down to 0.05s. The stretch is about one
+             second longer than the original pacing, so the fast
+             flipping phase right before the ghost lasts a little
+             longer while the cards stay readable. */
+          var rampSpan = Math.max(1, sim.tA);
+          var u = Math.min(1, elapsed / rampSpan);
+          playVisibleRound(1500 * Math.pow(1 / 30, u));
         } else if (remaining > sim.vC) {
-          ghostStep();
+          if (sim.noGhost) {
+            /* A 100 round run has no ghost and no hidden rounds:
+               the ramp clock has run out but rounds are still left,
+               so the run keeps playing real visible rounds at the
+               fastest pace, 0.05 seconds per round, until only the
+               slow finish remains. The counter climbs by exactly
+               one per round, in order, the whole way. */
+            playVisibleRound(50);
+          }
+          else ghostStep();
         } else {
-          /* Last rounds: 0.16s easing back up to about 1.3s. */
-          var u2 = Math.max(0, 1 - remaining / sim.vC);
-          playVisibleRound(160 * Math.pow(1300 / 160, u2));
+          /* Last rounds: the slow finish. The first round out of
+             the ghost plays at half a second per round, and each round
+             after eases a little slower, reaching 1.5 seconds per
+             round on the very last round, so the run ends at the
+             same watchable pace it opened at. Seven rounds on that
+             curve take about 6.5 seconds in total. */
+          var u2 = sim.vC > 1 ? (sim.vC - remaining) / (sim.vC - 1) : 1;
+          playVisibleRound(500 * Math.pow(3, u2));
         }
       }
 
@@ -1719,6 +1948,7 @@
       }
       function stopGhost() {
         fastForward = false;
+        stopGhostSwish();
         tableWrapEl.classList.remove("ghosting");
         if (sim.ghostTimer) { clearTimeout(sim.ghostTimer); sim.ghostTimer = null; }
       }
@@ -1727,6 +1957,23 @@
         renderGhostFrame();
         if (!sim.ghostTimer) sim.ghostTimer = setTimeout(ghostFlicker, 45 + Math.random() * 65);
         fastForward = true;
+        startGhostSwish();
+        /* Pace the hidden rounds evenly across the whole ghost
+           stretch. The old sizing ran a fixed minimum batch the
+           moment the ghost started and finished the bulk long
+           before the ghost ended, so the first chart refresh
+           behind the blur already showed the final chart: the
+           whole run appeared to transform in one step. Now the
+           number of rounds that may be done is a function of how
+           far the ghost clock has run: at any moment only the
+           share of the bulk matching the elapsed share of the
+           ghost duration has been played, so the chart refreshes
+           behind the blur flip cells little by little from the
+           start of the ghost to its end. */
+        var ghostStart = performance.now();
+        var ghostStartDone = simDone();
+        var ghostRoundsTotal = Math.max(0, (sim.total - sim.vC) - ghostStartDone);
+        var ghostDurMs = sim.ghostDur || Math.max(1000, sim.tB - sim.tA);
         (function batch() {
           if (!sim.active) return;
           var target = sim.total - sim.vC;
@@ -1736,42 +1983,144 @@
             /* The bulk is done. Keep the afterimage flickering until
                the run's clock reaches the slow-down stretch, so the
                total run time stays in the planned range even when
-               the batches finish early. */
+               the batches finish early. The chart keeps refreshing
+               on the usual cadence while it waits, and once more as
+               the ghost ends: the final slice can carry a fifth of
+               the whole run's learning, and without this its cell
+               flips all landed in one step at the first slow round
+               after the ghost, leaving the rest of the slow finish
+               looking frozen. */
+            if (now - sim.lastRefresh > 150) { sim.lastRefresh = now; refreshAll(); }
             if (now - sim.t0 < sim.tB) { sim.timer = setTimeout(batch, 120); return; }
+            refreshAll();
             stopGhost();
             simTick();
             return;
           }
-          /* Size each batch to finish the bulk by the slow-down
-             point, but never block the page for long: a batch stops
-             after about 55ms of work and yields. */
-          var timeLeft = sim.tB - now;
-          var chunk = timeLeft > 200 ? Math.ceil(remain * 50 / timeLeft) : remain;
-          chunk = Math.max(25, Math.min(chunk, 20000, remain));
+          /* Only play the share of the bulk the ghost clock has
+             reached. If that share has not grown yet, wait for the
+             clock instead of running ahead of it. A batch still
+             stops after about 55ms of work and yields, so a run
+             that falls behind (very large round counts) catches
+             up in slices after the ghost duration rather than
+             blocking the page. */
+          var frac = ghostDurMs > 0 ? Math.min(1, (now - ghostStart) / ghostDurMs) : 1;
+          var desired = Math.floor(ghostRoundsTotal * frac);
+          var toRun = desired - (simDone() - ghostStartDone);
+          if (toRun <= 0) { sim.timer = setTimeout(batch, 30); return; }
+          toRun = Math.min(toRun, remain);
           var sliceStart = performance.now(), n = 0;
-          while (n < chunk) {
+          while (n < toRun) {
             runOneRound();
             n++;
             if ((n & 255) === 0 && performance.now() - sliceStart > 55) break;
           }
           updateProgress();
-          if (now - sim.lastRefresh > 200) { sim.lastRefresh = now; refreshAll(); }
+          if (now - sim.lastRefresh > 150) { sim.lastRefresh = now; refreshAll(); }
+          sim.timer = setTimeout(batch, 30);
+        })();
+      }
+
+      /* ---------- silent bulk phase (1,000 round runs) ----------
+         The same background batching as the ghost phase, but with
+         nothing shown at all: no ghosting class, no flicker frames,
+         no ghost swish. The table keeps showing the last visible
+         round exactly as it settled while the hidden rounds run,
+         paced evenly across the same stretch the ghost would have
+         used, with the chart and progress refreshing on the usual
+         cadence. When the bulk is done the run hands back to
+         simTick, which plays the slow finish as real rounds. */
+      function silentStep() {
+        fastForward = true;
+        var silentStart = performance.now();
+        var silentStartDone = simDone();
+        var silentRoundsTotal = Math.max(0, (sim.total - sim.vC) - silentStartDone);
+        var silentDurMs = sim.ghostDur || 1500;
+        (function batch() {
+          if (!sim.active) return;
+          var target = sim.total - sim.vC;
+          var remain = target - simDone();
+          var now = performance.now();
+          if (remain <= 0) {
+            fastForward = false;
+            refreshAll();
+            simTick();
+            return;
+          }
+          /* Only play the share of the bulk the clock has reached,
+             so the chart still changes little by little across the
+             silent stretch instead of all at once. A batch stops
+             after about 55ms of work and yields, so the page never
+             blocks. */
+          var frac = silentDurMs > 0 ? Math.min(1, (now - silentStart) / silentDurMs) : 1;
+          var desired = Math.floor(silentRoundsTotal * frac);
+          var toRun = desired - (simDone() - silentStartDone);
+          if (toRun <= 0) { sim.timer = setTimeout(batch, 30); return; }
+          toRun = Math.min(toRun, remain);
+          var sliceStart = performance.now(), n = 0;
+          while (n < toRun) {
+            runOneRound();
+            n++;
+            if ((n & 255) === 0 && performance.now() - sliceStart > 55) break;
+          }
+          updateProgress();
+          if (now - sim.lastRefresh > 150) { sim.lastRefresh = now; refreshAll(); }
           sim.timer = setTimeout(batch, 30);
         })();
       }
 
       function startSim(total) {
         if (sim.active) return;
+        ensureAudio();
         sim.active = true;
         running = true;
         sim.total = total;
         sim.startRounds = stats.rounds;
         sim.t0 = performance.now();
-        /* About 11s for 1,000 rounds, about 28s for 1,000,000. */
-        sim.dur = 11000 + 17000 * (Math.log10(total) - 3) / 3;
-        sim.tA = sim.dur * 0.36;
-        sim.tB = sim.dur * 0.74;
-        sim.vC = Math.max(5, Math.min(16, Math.round(sim.dur / 1800)));
+        /* About 12s for 1,000 rounds, about 29s for 1,000,000:
+           the opening ramp lasts about one extra second, so the
+           fast flipping stretch before the ghost runs a little
+           longer and the ghost starts about one second later than
+           the original pacing. The log scale is floored at the
+           1,000 round values, so a 100 round run reuses that same
+           pacing shape instead of shrinking below it. */
+        var logFrac = Math.max(0, (Math.log10(total) - 3) / 3);
+        sim.dur = 11000 + 17000 * logFrac;
+        sim.tA = sim.dur * 0.36 + 1000;
+        /* The ghost stretch itself is much shorter for small runs:
+           about 1.5s for 1,000 rounds, scaling up with the round
+           count to about 10.6s for 1,000,000. tB marks its end, so
+           the ghost phase no longer stretches to 74% of the whole
+           run when there are only 1,000 rounds to hide inside it.
+           A 1,000 round run never shows the ghost, but its silent
+           bulk is paced across this same stretch. */
+        sim.ghostDur = 1500 + 9140 * logFrac;
+        sim.tB = sim.tA + sim.ghostDur;
+        /* A 100 round run skips the ghost phase entirely: the
+           ramp stretches over the time the ghost would have used,
+           so it still eases from 1.5 seconds per round down to
+           0.05 seconds per round before the slow finish, and the
+           ghost duration drops to zero. A 1,000 round run plays
+           its first 20 rounds visibly, then runs the bulk silently
+           with no ghost phase. Larger runs keep the ghost exactly
+           as before. */
+        sim.noGhost = total === 100;
+        sim.silentBulk = total === 1000;
+        sim.visibleFirst = 20;
+        if (sim.noGhost) {
+          sim.tA = sim.tA + sim.ghostDur;
+          sim.ghostDur = 0;
+          sim.tB = sim.tA;
+        }
+        /* The slow finish is a fixed seven rounds for every run
+           size. At half a second per round easing up to 1.5 seconds
+           on the last round, seven rounds add up to about 6.5
+           seconds, inside the wanted five to ten second finish.
+           It used to carry two percent of the run, up to forty
+           rounds, which stretched the same pacing past fifty
+           seconds on the big runs; the per round speeds stay as
+           they were, only the round count grew by one. */
+        sim.vC = 7;
         sim.lastRefresh = 0;
         progWrap.hidden = false;
         progFill.style.width = "0%";
@@ -1788,12 +2137,11 @@
         syncResetBtn();
         progFill.style.width = "100%";
         refreshAll();
-        statusEl.textContent = "Done. Simulated " + sim.total.toLocaleString("en-US") + " rounds. " +
+        statusEl.textContent = "Done. The agent trained on " + sim.total.toLocaleString("en-US") + " rounds and learned its chart as it trained. " +
           stats.rounds.toLocaleString("en-US") + " rounds played in total.";
       }
-      document.getElementById("sim1000Btn").addEventListener("click", function () { startSim(1000); });
+      document.getElementById("sim100Btn").addEventListener("click", function () { startSim(100); });
       document.getElementById("sim10000Btn").addEventListener("click", function () { startSim(10000); });
-      document.getElementById("sim100000Btn").addEventListener("click", function () { startSim(100000); });
       document.getElementById("sim1000000Btn").addEventListener("click", function () { startSim(1000000); });
       document.getElementById("compareToggle").addEventListener("change", function (ev) {
         compareOn = ev.target.checked;

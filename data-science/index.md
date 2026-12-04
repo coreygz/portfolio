@@ -19,7 +19,7 @@ Begin here for theory notes, tutorials and lecture materials:
 
 **1. Q-Learning Blackjack Strategy Chart**
 **Purpose:** Learn blackjack strategy from scratch with Q-learning.
-**Description:** This is the simulator that learns blackjack strategy from scratch with Q-learning, playing thousands of rounds and updating its strategy chart live as it learns.
+**Description:** This is the trainer that learns blackjack strategy from scratch with Q-learning, playing thousands of rounds and updating its strategy chart live as it gets closer to the optimal strategy.
 **Tools and Techniques:** JavaScript, Q-learning
 
 * [Try it live](/portfolio/blackjack-strategy-chart/)
