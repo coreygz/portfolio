@@ -492,7 +492,7 @@
         <p class="curve-label">Win rate so far.</p>
         <canvas id="curve" width="600" height="96"></canvas>
         <p class="honest"><strong>Honest note:</strong> blackjack favors the house, so the agent learns which move <strong>loses the least</strong>.</p>
-        <p class="honest">Total game EV is measured on scoring rounds. One round in every ten is a scoring round, played with the learned moves only and with no exploring, and it teaches nothing. Only the second half of scoring rounds counts. The first half is left out because the agent is still learning. A dealer blackjack hand in a scoring round loses its bet before any decision, so it counts in the EV even though it teaches no move. A surrendered hand in a scoring round counts at half a bet lost. Fixed hand rounds do not count toward the total game EV.</p>
+        <p class="honest">Total game EV is measured on scoring rounds. One round in every ten is a scoring round, played with the learned moves only and with no exploring, and it teaches nothing. Only the second half of scoring rounds counts. The first half is left out because the agent is still learning. A dealer blackjack hand in a scoring round loses its bet before any decision, so it counts in the EV even though it teaches no move. A surrendered hand in a scoring round counts at half a bet lost. Fixed hand rounds count toward none of these totals. They only train the one fixed cell.</p>
       </section>
 
       <section class="qpanel" id="qpanel" aria-label="Why it picks a move">
@@ -630,6 +630,14 @@
          when that move was chosen in that spot. */
       var stateAct = {};
       var stats = null;
+      /* Every round ever played, fixed hand rounds included. This is
+         an internal run progress counter only: it is never shown.
+         The displayed totals live in stats, and fixed hand rounds
+         never touch those (see tally and runOneRound). Run progress
+         is measured against this counter instead, so a fixed hand
+         run still finishes on time even though the rounds it plays
+         leave the shown totals untouched. */
+      var roundsPlayedTotal = 0;
 
       function freshStats() {
         return { rounds: 0, initial: 0, finals: 0, wins: 0, losses: 0, pushes: 0, reward: 0, dealt: 0, money: 0, curve: [], exploreAvg: 0.95, evalRounds: 0, evHistM: [], evHistC: [], evHistSq: [], evTotalM: 0, evTotalC: 0, evTotalSq: 0, evCutMoney: 0, evCutCount: 0, evCutSq: 0, evCutRounds: 0 };
@@ -847,6 +855,12 @@
         /* Scoring rounds are measurement only: their hands stay out
            of the win rate and the hand counts. */
         if (evalMode) return;
+        /* Fixed hand rounds are a focused test of one spot: they
+           train that spot's cell (its Q values and its own tried
+           and win rate counts, recorded in settleSeat) but they
+           never touch any global total, so the win rate here stays
+           exactly as normal play left it. */
+        if (fixedHand) return;
         stats.finals++;
         if (fh.result === "win" || fh.result === "blackjack") stats.wins++;
         else if (fh.result === "push") stats.pushes++;
@@ -1045,8 +1059,10 @@
          missing from its shoe, exactly as in a real single hand. The
          ten seat table stays as the visual: the dealer shown on the
          table is the first seat's dealer hand, and the other seats'
-         dealer hands are played and scored behind it. Learning,
-         tallies and money work exactly as in a normal round. */
+         dealer hands are played and scored behind it. Learning works
+         exactly as in a normal round, but the global totals do not:
+         fixed rounds never tally and never add money to the totals,
+         so only the fixed cell itself learns from them. */
       function simulateFixedTable() {
         var table = { seats: [], dealerCards: [], dealerSteps: [], dealerBJ: false, up: fixedHand.up, countedHands: 0 };
         var up = fixedHand.up, i, seat, shoe, dUp, dHole, guard, dealerCards, pc, pTot, fh, root, hands, hi, dc, dt;
@@ -1105,20 +1121,31 @@
         var shoe = buildShoe();
         roundDec = 0; roundExp = 0;
         var table = simulateTable(shoe);
-        if (roundDec > 0) stats.exploreAvg = stats.exploreAvg * 0.9 + (roundExp / roundDec) * 0.1;
-        /* A round always counts as dealt. Hands played and the win
-           rate count scored hands only, but the total game EV counts
-           every dealt hand, dealer blackjack losses included. */
-        stats.rounds++;
-        stats.initial += (typeof table.countedHands === "number" ? table.countedHands : 10);
-        stats.dealt += 10;
-        stats.money += table.money || 0;
-        var sr = 0, i;
-        for (i = 0; i < table.seats.length; i++) sr += table.seats[i].seatReward;
-        stats.reward += sr;
-        var wr = stats.wins + stats.losses > 0 ? (stats.wins / (stats.wins + stats.losses)) * 100 : 0;
-        stats.curve.push(wr);
-        if (stats.curve.length > 400) stats.curve.shift();
+        /* The internal progress counter always advances, fixed hand
+           rounds included, so a run measures its own length. */
+        roundsPlayedTotal++;
+        /* Every global total below belongs to normal play only.
+           A fixed hand round trains the one fixed cell and leaves
+           rounds played, hands played, the win rate, the win rate
+           curve, the experiment share and the money totals exactly
+           as they were, just as it already stayed out of the total
+           game EV. */
+        if (!fixedHand) {
+          if (roundDec > 0) stats.exploreAvg = stats.exploreAvg * 0.9 + (roundExp / roundDec) * 0.1;
+          /* A round always counts as dealt. Hands played and the win
+             rate count scored hands only, but the total game EV counts
+             every dealt hand, dealer blackjack losses included. */
+          stats.rounds++;
+          stats.initial += (typeof table.countedHands === "number" ? table.countedHands : 10);
+          stats.dealt += 10;
+          stats.money += table.money || 0;
+          var sr = 0, i;
+          for (i = 0; i < table.seats.length; i++) sr += table.seats[i].seatReward;
+          stats.reward += sr;
+          var wr = stats.wins + stats.losses > 0 ? (stats.wins / (stats.wins + stats.losses)) * 100 : 0;
+          stats.curve.push(wr);
+          if (stats.curve.length > 400) stats.curve.shift();
+        }
         /* Every tenth round, one scoring round is played behind the
            scenes for the total game EV. Its money and its ten hands
            are remembered so the EV can use only the second half of
@@ -1134,7 +1161,8 @@
            never produce a scoring round at all: a fixed hand is a
            focused test of one spot, not representative play, so its
            money and hands stay out of the total game EV. The fixed
-           rounds themselves still learn and tally normally above. */
+           rounds themselves still learn, but they tally nothing and
+           touch no global total at all. */
         if (!fixedHand && stats.rounds % 10 === 0) {
           evalMode = true;
           var etable = simulateTable(buildShoe());
@@ -1215,8 +1243,8 @@
       }
       /* One very light, gentle swish for the deal: a short burst
          of band passed noise that sweeps downward, like cards
-         sliding across felt. Its peak gain (0.005) is under a
-         fifth of the tick's (0.028), so it always sits clearly
+         sliding across felt. Its peak gain (0.009) is under a
+         third of the tick's (0.028), so it always sits clearly
          softer than the chart tick. It is called only from the
          deal frame of a visible round, and the fastForward guard
          keeps it silent during ghost phase batches even if a
@@ -1245,7 +1273,7 @@
         filter.frequency.exponentialRampToValueAtTime(700, t + 0.16);
         var gain = ctx.createGain();
         gain.gain.setValueAtTime(0.0001, t);
-        gain.gain.exponentialRampToValueAtTime(0.005, t + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.009, t + 0.03);
         gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
         src.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
         src.start(t); src.stop(t + 0.22);
@@ -1896,7 +1924,10 @@
       var simBtns = ["sim100Btn", "sim10000Btn", "sim1000000Btn"].map(function (id) { return document.getElementById(id); });
       function syncResetBtn() { resetBtn.disabled = running; }
       function setSimDisabled(dis) { simBtns.forEach(function (b) { if (b) b.disabled = dis; }); }
-      function simDone() { return stats.rounds - sim.startRounds; }
+      /* Run progress is measured on the internal counter, not on
+         the displayed rounds total: fixed hand rounds advance the
+         run without advancing any shown total. */
+      function simDone() { return roundsPlayedTotal - sim.startRounds; }
 
       function updateStatus(extra) {
         if (sim.active) { updateProgress(); return; }
@@ -2149,7 +2180,7 @@
         sim.active = true;
         running = true;
         sim.total = total;
-        sim.startRounds = stats.rounds;
+        sim.startRounds = roundsPlayedTotal;
         sim.t0 = performance.now();
         /* About 12s for 1,000 rounds, about 29s for 1,000,000:
            the opening ramp lasts about one extra second, so the
@@ -2241,7 +2272,7 @@
         if (anim.timer) clearTimeout(anim.timer);
         if (sim.timer) clearTimeout(sim.timer);
         sim.active = false;
-        Q = [ {}, {} ]; stateVisits = {}; stateAct = {}; stats = freshStats(); splitSeq = 0; pendingUpdates = [];
+        Q = [ {}, {} ]; stateVisits = {}; stateAct = {}; stats = freshStats(); roundsPlayedTotal = 0; splitSeq = 0; pendingUpdates = [];
         anim = { frames: [], idx: 0, timer: null };
         progWrap.hidden = true;
         buildSeats();
