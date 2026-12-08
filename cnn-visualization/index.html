@@ -50,6 +50,7 @@
   .lockStatus b{color:var(--ink)}
   .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
   .btn{border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:9px;padding:9px 14px;font-size:14px;font-weight:600;cursor:pointer;min-height:40px}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
   .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
   .btn:active{transform:translateY(1px)}
   .samples{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
@@ -89,7 +90,7 @@
   body:not(.running) .card .row{display:flex;margin-top:12px}
   body:not(.running) #clearBtn{flex:1 1 auto;width:100%;min-height:44px}
   .warn:empty{display:none}
-  .runBar{display:none;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2)}
+  .runBar{display:none;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2)}
   body.running .runBar{display:flex}
   .runBar .rb-hint{font-size:13px;color:var(--muted);line-height:1.45}
   #stage{width:100%;height:auto;background:var(--map-bg);border-radius:10px;display:block}
@@ -114,13 +115,6 @@
   .formula{font-family:"IBM Plex Mono",monospace;font-size:13px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 12px;display:inline-block;margin:2px 0 10px}
   #stage{touch-action:none;cursor:grab}
   #stage:active{cursor:grabbing}
-  .viewbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
-  .viewbar .vb-hint{font-size:13px;color:var(--muted);line-height:1.45;flex:1 1 260px}
-  .viewbar .vb-hint b{color:var(--ink)}
-  .viewbar .grp{display:flex;align-items:center;gap:8px}
-  .viewbar label{font-size:13px;font-weight:600}
-  .viewbar input[type=range]{width:120px}
-  .viewbar .btn.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
   .verdict{display:none;margin-top:14px;border-radius:12px;padding:16px;background:var(--panel2);border:1px solid var(--line);align-items:center;gap:16px;flex-wrap:wrap}
   .verdict.show{display:flex}
   .verdict canvas{width:84px;height:84px;image-rendering:pixelated;border-radius:10px;border:1px solid var(--line);background:#000;flex:0 0 auto}
@@ -156,9 +150,6 @@
     .stageHead .size{font-size:14.5px}
     /* stages keep their true aspect ratio at every width — no fixed
        heights, which would stretch the squares out of shape */
-    .viewbar{gap:8px}
-    .viewbar .vb-hint{font-size:14.5px;line-height:1.55;flex:1 1 100%}
-    .viewbar label{font-size:14px}
     .btn{font-size:15px;min-height:48px;padding:10px 16px}
     .samples button{width:48px;height:48px;font-size:18px}
     .explain h3{font-size:17.5px}
@@ -190,23 +181,17 @@
         <button class="btn" id="clearBtn">Clear</button>
       </div>
       <div class="samples"><span>Or pick a sample:</span></div>
-      <button class="btn primary" id="playBtn" style="width:100%;margin-top:16px;min-height:48px;font-size:15px">▶ Run the network</button>
+      <button class="btn primary" id="playBtn" style="width:100%;margin-top:16px;min-height:48px;font-size:15px" disabled>▶ Run the network</button>
     </div>
 
     <div class="stageCard" id="stageCard">
+      <div class="stageHead"><h2 id="stageTitle">Input image</h2><span class="size" id="stageSize">28 × 28 × 1</span></div>
+      <canvas id="overview" width="920" height="168" aria-label="Network overview: layer blocks flowing left to right"></canvas>
+      <canvas id="stage" width="920" height="560"></canvas>
       <div class="runBar" id="runBar">
         <button class="btn primary" id="pauseBtn2" type="button">⏸ Pause</button>
         <button class="btn" id="drawAgainBtn" type="button">✏️ Draw a new digit</button>
         <span class="rb-hint">Running now.</span>
-      </div>
-      <div class="stageHead"><h2 id="stageTitle">Input image</h2><span class="size" id="stageSize">28 × 28 × 1</span></div>
-      <canvas id="overview" width="920" height="168" aria-label="Network overview: layer blocks flowing left to right"></canvas>
-      <canvas id="stage" width="920" height="560"></canvas>
-      <div class="viewbar">
-        <span class="vb-hint">Drag to tilt the view.</span>
-        <button class="btn" id="spinBtn" type="button">↻ Spin off</button>
-        <button class="btn" id="resetViewBtn" type="button">Reset view</button>
-        <span class="grp"><label for="heightRange">Block depth</label><input type="range" id="heightRange" min="16" max="64" step="2" value="40" aria-label="Block height"></span>
       </div>
       <div class="explain" id="explain"></div>
       <div class="verdict" id="verdict">
@@ -223,6 +208,7 @@ var drawC = document.getElementById('draw'), dctx = drawC.getContext('2d');
 dctx.fillStyle = '#0a0c10'; dctx.fillRect(0,0,280,280);
 dctx.strokeStyle = '#fff'; dctx.lineWidth = 20; dctx.lineCap = 'round'; dctx.lineJoin = 'round';
 var drawing = false, last = null, hasInk = false;
+function syncPlayBtn(){ var pb = document.getElementById('playBtn'); if (pb) pb.disabled = !hasInk; }
 // ---------- Locking ----------
 // Once the visitor has finished writing, the canvas locks: pointer input is
 // ignored and touch-action goes back to auto, so a finger scrolling the page
@@ -249,8 +235,8 @@ function scheduleAutoLock(){
 function endStroke(){ var was = drawing; drawing = false; if (was && hasInk) scheduleAutoLock(); }
 function pos(e){ var r = drawC.getBoundingClientRect(); var p = e.touches ? e.touches[0] : e; return { x:(p.clientX-r.left)*280/r.width, y:(p.clientY-r.top)*280/r.height }; }
 function start(e){ if (locked) return; if (lockTimer){ clearTimeout(lockTimer); lockTimer = null; } drawing = true; last = pos(e); dot(last); e.preventDefault(); }
-function move(e){ if(!drawing || locked) return; var p = pos(e); dctx.beginPath(); dctx.moveTo(last.x,last.y); dctx.lineTo(p.x,p.y); dctx.stroke(); last = p; hasInk = true; e.preventDefault(); }
-function dot(p){ dctx.beginPath(); dctx.arc(p.x,p.y,10,0,7); dctx.fillStyle='#fff'; dctx.fill(); hasInk = true; }
+function move(e){ if(!drawing || locked) return; var p = pos(e); dctx.beginPath(); dctx.moveTo(last.x,last.y); dctx.lineTo(p.x,p.y); dctx.stroke(); last = p; hasInk = true; syncPlayBtn(); e.preventDefault(); }
+function dot(p){ dctx.beginPath(); dctx.arc(p.x,p.y,10,0,7); dctx.fillStyle='#fff'; dctx.fill(); hasInk = true; syncPlayBtn(); }
 drawC.addEventListener('mousedown', start); drawC.addEventListener('mousemove', move);
 window.addEventListener('mouseup', endStroke);
 drawC.addEventListener('touchstart', start, {passive:false}); drawC.addEventListener('touchmove', move, {passive:false}); drawC.addEventListener('touchend', endStroke);
@@ -303,7 +289,7 @@ function drawDigitTemplate(d){
 function loadSample(d){
   dctx.fillStyle = '#0a0c10'; dctx.fillRect(0,0,280,280);
   dctx.drawImage(drawDigitTemplate(d), 0, 0);
-  hasInk = true; document.getElementById('warn').textContent = '';
+  hasInk = true; syncPlayBtn(); document.getElementById('warn').textContent = '';
   // Loading a sample only prepares the digit — it does not start
   // scanning. Playback still begins only on Run the network.
   if (typeof resetToIdle === 'function') resetToIdle();
@@ -674,7 +660,7 @@ var W = 920, H = 560;
 // and the block's DEPTH (thickness) is its channel / mask count: x1 is a
 // thin slab, x4 is thicker, x8 thicker still. Data flows left to right
 // through the blocks; faces shrink while depth grows. No per-pixel pillars.
-var viewAz = 0, viewSpin = false, blockScale = 40;
+var viewAz = 0, blockScale = 40;
 function depthDir(){ var a = -0.62 + viewAz * 0.8; return [Math.cos(a), Math.sin(a)]; }
 // ONE thickness for every slice of every block. A block's total depth is
 // its channel count times this single unit — the Input block is x1, so it
@@ -1477,7 +1463,6 @@ function animLoop(ts){
   if (!lastTs) lastTs = ts;
   var dt = Math.min(0.05, (ts - lastTs)/1000); lastTs = ts;
   animElapsed += dt * speed;
-  if (viewSpin) viewAz = Math.sin(animElapsed * 0.6) * 0.5;
   var cycle = STEP_DUR[step]/1000;
   // The final step (softmax summary) plays once and holds: its progress clamps
   // at 1 instead of wrapping, so the output blocks rise a single time and stay
@@ -1504,11 +1489,13 @@ function scheduleNext(){
   }, remaining / speed);
 }
 function startPlay(){
-  sndEnsure(); // the Run tap is the user gesture that unlocks audio on iOS
-  if (hasInk) setLocked(true); // running the network freezes the drawing too
   runPipeline();
-  if (!hasInk || (P && P.ink < 8)){ document.getElementById('warn').textContent = 'Draw a digit first.'; }
-  else document.getElementById('warn').textContent = '';
+  // Gate: nothing drawn means no run. The warning shows and playback
+  // never starts, so a blank canvas cannot reach the animation.
+  if (!hasInk || (P && P.ink < 8)){ document.getElementById('warn').textContent = 'Draw a digit first.'; return; }
+  document.getElementById('warn').textContent = '';
+  sndEnsure(); // the Run tap is the user gesture that unlocks audio on iOS
+  setLocked(true); // running the network freezes the drawing too
   // This is the ONLY place scanning / playback begins.
   started = true;
   playing = true; document.getElementById('playBtn').textContent = '⏸ Pause';
@@ -1529,7 +1516,7 @@ document.getElementById('drawAgainBtn').addEventListener('click', function(){
   // wipe it clean (same fresh start as Unlock), ready for a new digit.
   stopPlay(); resetToIdle();
   document.body.classList.remove('running');
-  dctx.fillStyle = '#0a0c10'; dctx.fillRect(0, 0, 280, 280); hasInk = false;
+  dctx.fillStyle = '#0a0c10'; dctx.fillRect(0, 0, 280, 280); hasInk = false; syncPlayBtn();
   setLocked(false);
   document.getElementById('lockStatus').innerHTML = '<b>✏️ Cleared.</b> Draw a new digit.';
   runPipeline(); goTo(0); document.getElementById('warn').textContent = '';
@@ -1540,13 +1527,13 @@ document.getElementById('lockBtn').addEventListener('click', function(){
   if (locked){
     // Unlocking starts fresh: wipe the old digit so the canvas is blank and ready to redraw.
     resetToIdle();
-    dctx.fillStyle = '#0a0c10'; dctx.fillRect(0, 0, 280, 280); hasInk = false;
+    dctx.fillStyle = '#0a0c10'; dctx.fillRect(0, 0, 280, 280); hasInk = false; syncPlayBtn();
     setLocked(false);
     document.getElementById('lockStatus').innerHTML = '<b>✏️ Cleared.</b> Draw a new digit.';
     runPipeline(); goTo(0); document.getElementById('warn').textContent = '';
   } else setLocked(true);
 });
-document.getElementById('clearBtn').addEventListener('click', function(){ resetToIdle(); dctx.fillStyle='#0a0c10'; dctx.fillRect(0,0,280,280); hasInk=false; setLocked(false); document.getElementById('lockStatus').innerHTML = '<b>✏️ Ready to draw.</b> It locks itself when you stop.'; runPipeline(); goTo(0); document.getElementById('warn').textContent=''; });
+document.getElementById('clearBtn').addEventListener('click', function(){ resetToIdle(); dctx.fillStyle='#0a0c10'; dctx.fillRect(0,0,280,280); hasInk=false; syncPlayBtn(); setLocked(false); document.getElementById('lockStatus').innerHTML = '<b>✏️ Ready to draw.</b> It locks itself when you stop.'; runPipeline(); goTo(0); document.getElementById('warn').textContent=''; });
 var samplesEl = document.querySelector('.samples');
 for (var d=0; d<10; d++){ (function(dd){ var b=document.createElement('button'); b.textContent=dd; b.addEventListener('click', function(){ loadSample(dd); }); samplesEl.appendChild(b); })(d); }
 drawC.addEventListener('pointerup', function(){ runPipeline(); render(step); });
@@ -1556,15 +1543,10 @@ drawC.addEventListener('touchend', function(){ runPipeline(); render(step); });
 
 // ---------- 3D camera controls ----------
 var draggingView = false, dragStartX = 0, dragStartY = 0, dragStartAz = 0;
-stage.addEventListener('pointerdown', function(e){ draggingView = true; dragStartX = e.clientX; dragStartY = e.clientY; dragStartAz = viewAz; viewSpin = false; syncSpinBtn(); try { stage.setPointerCapture(e.pointerId); } catch (err) {} });
+stage.addEventListener('pointerdown', function(e){ draggingView = true; dragStartX = e.clientX; dragStartY = e.clientY; dragStartAz = viewAz; try { stage.setPointerCapture(e.pointerId); } catch (err) {} });
 stage.addEventListener('pointermove', function(e){ if (!draggingView) return; var dd = e.clientX - dragStartX; viewAz = Math.max(-0.6, Math.min(0.6, dragStartAz + dd * 0.005)); if (!animRunning) render(step); });
 stage.addEventListener('pointerup', function(){ draggingView = false; });
 stage.addEventListener('pointercancel', function(){ draggingView = false; });
-var spinBtn = document.getElementById('spinBtn');
-function syncSpinBtn(){ spinBtn.textContent = viewSpin ? '↻ Spin on' : '↻ Spin off'; spinBtn.classList.toggle('on', viewSpin); }
-spinBtn.addEventListener('click', function(){ viewSpin = !viewSpin; syncSpinBtn(); if (!animRunning) render(step); });
-document.getElementById('resetViewBtn').addEventListener('click', function(){ viewAz = 0; viewSpin = false; syncSpinBtn(); if (!animRunning) render(step); });
-document.getElementById('heightRange').addEventListener('input', function(){ blockScale = parseFloat(this.value); if (!animRunning) render(step); });
 
 // Start blank and idle: no pre-drawn digit and NO auto-play — the
 // drawing canvas is empty and unlocked, and the stage below shows a
