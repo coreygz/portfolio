@@ -394,10 +394,39 @@
       .matchline { font-size: 14px; margin: 10px 0 0; }
       footer { margin-top: 22px; color: var(--muted); font-size: 13px; max-width: 80ch; }
       footer p { margin: 0 0 6px; }
+
+      /* ---------- cover ---------- */
+      .cover {
+        min-height: 100vh; min-height: 100svh;
+        display: flex; align-items: center; justify-content: center;
+        padding: 24px 16px;
+      }
+      .cover[hidden] { display: none; }
+      .cover-card {
+        background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+        box-shadow: var(--shadow); max-width: 620px; width: 100%;
+        padding: 40px 32px 36px; text-align: center;
+      }
+      .cover-card h1 { margin: 0 0 2px; }
+      .cover-card .author { margin: 0 0 18px; }
+      .cover-card p { margin: 0 0 8px; font-size: 16px; }
+      .cover-card .cover-lead { font-size: 18px; font-weight: 600; }
+      .cover-card .btn.primary { margin-top: 20px; }
     </style>
   </head>
   <body>
-    <main class="wrap">
+    <section class="cover" id="cover" aria-label="Welcome">
+      <div class="cover-card">
+        <h1>Q-Learning Blackjack Strategy Chart</h1>
+        <p class="author">Created by Corey Zhang</p>
+        <p class="cover-lead">Watch an agent learn blackjack from scratch.</p>
+        <p>It plays hand after hand and updates its strategy chart.</p>
+        <p>Train it and see how close it gets to standard basic strategy.</p>
+        <button id="enterBtn" class="btn primary" type="button">Enter</button>
+      </div>
+    </section>
+
+    <main class="wrap" id="mainWrap" hidden>
       <header>
         <h1>Q-Learning Blackjack Strategy Chart</h1>
         <p class="author">Created by Corey Zhang</p>
@@ -2289,6 +2318,16 @@
         updateStatus();
       });
       window.addEventListener("resize", drawCurve);
+
+      /* Cover: reveal the main page on Enter. The init below still
+         runs while the main page is hidden, so the Enter handler
+         redraws the win rate curve once the page is visible. */
+      document.getElementById("enterBtn").addEventListener("click", function () {
+        document.getElementById("cover").hidden = true;
+        document.getElementById("mainWrap").hidden = false;
+        window.scrollTo(0, 0);
+        refreshAll();
+      });
 
       /* ================= init ================= */
       buildSeats();
